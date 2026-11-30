@@ -1,0 +1,344 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar Build Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: an assembly manual. Numbered steps on the left; the animated 3D stage on the right shows each step happening. */
+:root {
+  --bg: #f2f3ef; --panel: #ffffff; --line: #d8dbd4; --fg: #1c2023; --muted: #5c656c; --accent: #d9741f; --accent-ink: #ffffff;
+  --stage: #e5e8e2; --ok: #2f8f5b; --warn: #b05a12;
+  --display: 'Space Grotesk', 'Segoe UI', sans-serif; --body: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #111416; --panel: #181c1f; --line: #2a3034; --fg: #e6e9eb; --muted: #98a2a9; --accent: #f08a35; --accent-ink: #1a1208; --stage: #0d1012; --ok: #5cc98d; --warn: #f0a85c; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #111416; --panel: #181c1f; --line: #2a3034; --fg: #e6e9eb; --muted: #98a2a9; --accent: #f08a35; --accent-ink: #1a1208; --stage: #0d1012; --ok: #5cc98d; --warn: #f0a85c; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 22px 48px; }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; }
+.eyebrow { font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(28px, 4.5vw, 40px)/1.05 var(--display); margin: 6px 0 0; }
+.seg { display: inline-grid; grid-auto-flow: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: transparent; color: var(--fg); padding: 8px 14px; font: 600 14px var(--body); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.main { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 900px) { .main { grid-template-columns: 1fr; } .stage-col { order: -1; } }
+.steps-col { display: grid; gap: 12px; min-width: 0; }
+.current { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; gap: 8px; min-width: 0; }
+.stepno { font: 600 12px var(--mono); color: var(--accent); letter-spacing: .1em; text-transform: uppercase; }
+.current h2 { margin: 0; font: 700 24px/1.15 var(--display); text-wrap: balance; }
+.need { font: 12.5px/1.5 var(--mono); color: var(--muted); }
+.current ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.warn { color: var(--warn); }
+.check { color: var(--ok); }
+code { font: 13px var(--mono); background: var(--stage); padding: 1px 5px; border-radius: 4px; }
+pre { margin: 4px 0 0; background: var(--stage); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font: 12.5px/1.5 var(--mono); }
+pre code { background: none; padding: 0; }
+.nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 999px; padding: 8px 16px; font: 600 14px var(--body); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: .45; cursor: default; }
+ol.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: s; }
+ol.list li button { width: 100%; text-align: left; display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: center; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; color: var(--fg); font: 14px var(--body); cursor: pointer; }
+ol.list li button:hover { border-color: var(--line); }
+ol.list li button[aria-current="step"] { background: var(--panel); border-color: var(--accent); }
+ol.list .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--display); background: var(--stage); color: var(--muted); }
+ol.list button[aria-current="step"] .n { background: var(--accent); color: var(--accent-ink); }
+ol.list .done .n { background: var(--ok); color: #fff; }
+.stage-col { position: sticky; top: 12px; display: grid; gap: 8px; min-width: 0; }
+.stage { position: relative; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; aspect-ratio: 4 / 3; max-width: 100%; min-height: 300px; }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.stage .tag { position: absolute; left: 12px; top: 10px; font: 600 12px var(--mono); color: var(--muted); pointer-events: none; }
+.stage .hint { position: absolute; left: 12px; bottom: 10px; font: 12px var(--mono); color: var(--muted); pointer-events: none; }
+.stage .loading { position: absolute; inset: 0; display: grid; place-items: center; font: 13px var(--mono); color: var(--muted); }
+.stage-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Overhead Radar · assembly</div>
+      <h1>Radar build guide</h1>
+    </div>
+    <div class="seg" role="group" aria-label="Case style">
+      <button type="button" id="st-puck" aria-pressed="true">Puck</button>
+      <button type="button" id="st-instrument" aria-pressed="false">Instrument</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="steps-col">
+      <div class="current" aria-live="polite">
+        <div class="stepno" id="stepno"></div>
+        <h2 id="title"></h2>
+        <div class="need" id="need"></div>
+        <div id="body"></div>
+        <div class="nav">
+          <button type="button" class="btn" id="prev">← Back</button>
+          <button type="button" class="btn primary" id="next">Next step →</button>
+          <button type="button" class="btn" id="replay">↻ Replay</button>
+        </div>
+      </div>
+      <ol class="list" id="list"></ol>
+    </div>
+
+    <div class="stage-col">
+      <div class="stage" id="stage">
+        <div class="tag" id="tag"></div>
+        <div class="loading" id="loading">Loading 3D model…</div>
+        <div class="hint">Drag to turn · scroll or pinch to zoom</div>
+      </div>
+      <div class="stage-tools">
+        <button type="button" class="btn" id="spin" aria-pressed="false">Spin</button>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(function () {
+  var COL = {
+    bezel: '#2e323a', body: '#454b55', stand: '#9aa0a8', ring: '#dc7828', foam: '#141414', screen: '#131416', glass: '#0f2733',
+    pi: '#1e783c', screws_ring: '#a7aeb7', screws_pi: '#a7aeb7', screws_case: '#a7aeb7', dongle: '#2b2d30', cable_power: '#16181a', cable_antenna: '#16181a', grommet: '#e6aa28'
+  };
+  var NAMES = { bezel: 'Bezel', body: 'Body', stand: 'Stand', ring: 'Retaining ring', foam: 'Foam tape', screen: 'Screen', pi: 'Raspberry Pi 5', dongle: 'RTL-SDR dongle',
+    grommet: 'Antenna grommet', screws_ring: 'M2.5 × 8', screws_pi: 'M2.5 × 6', screws_case: 'M3 × 12/16', cable_power: 'Power lead', cable_antenna: 'Antenna lead' };
+  var t = 15 * Math.PI / 180;
+  var N = new THREE.Vector3(0, -Math.cos(t), Math.sin(t));   // out of the screen, towards you (model coordinates, z up)
+  var U = new THREE.Vector3(0, Math.sin(t), Math.cos(t));    // the case's "up"
+  var FRONT_GROUP = ['bezel', 'screen', 'glass', 'foam', 'ring', 'screws_ring'];
+  var ALL = Object.keys(COL);
+  var style = 'puck';
+
+  function screws() { return style === 'puck' ? 3 : 4; }
+  function STEPS() {
+    var inst = style === 'instrument';
+    return [
+      { title: 'Check your parts', tag: 'All parts', view: 'iso', explode: true, show: ALL.filter(function (p) { return p !== 'glass' && (inst || p !== 'stand'); }),
+        need: 'Printed: ' + (inst ? 'bezel, box, stand, retaining ring, grommet' : 'puck bezel, puck body, puck retaining ring, grommet') + ' · Pi 5 + Active Cooler · screen · dongle + USB extension + antenna · power supply · screws · foam tape',
+        body: '<ul><li>Lay everything out on a clear table. Print a spare grommet; it\'s tiny.</li><li><b>Bench test first:</b> before building, flash the SD card with Raspberry Pi OS (64-bit), fit the Active Cooler, plug the screen into <b>HDMI 0</b> and its USB cable into the Pi, and run the setup script (step 1 of <code>ASSEMBLY.md</code>). Only build once the radar works on the bench.</li><li class="warn">While bench testing, put a piece of tape on the edge of the screen that is the <b>top</b> of the picture.</li></ul>' },
+      { title: 'Pad the retaining ring', tag: 'Foam onto the ring', view: 'front', show: ['ring', 'foam'], move: [{ parts: ['foam'], dir: N, dist: 40 }],
+        need: 'Retaining ring · 6 mm foam tape',
+        body: '<ul><li>Run the foam around the ring\'s flat face, close to its inner edge. Butt the ends together; don\'t overlap them.</li><li class="warn">Leave the green backing film on the exposed side, so the foam cushions the screen instead of gluing it.</li></ul>' },
+      { title: 'Put the screen into the bezel', tag: 'Screen into the bezel (seen from behind)', view: 'back', show: ['bezel', 'screen'], move: [{ parts: ['screen'], dir: N, dist: -45 }],
+        need: 'Bezel · screen · a soft cloth',
+        body: '<ul><li>Lay the bezel face-down on a soft cloth and wipe the glass.</li><li>Drop the screen in face-down, with the <b>taped top edge at the top</b>. ' + (inst ? 'The top is the edge opposite the stand window.' : 'The top is opposite the flat underside.') + '</li></ul>' },
+      { title: 'Screw the ring on', tag: 'Ring and 4 × M2.5 × 8', view: 'back', show: ['bezel', 'screen', 'foam', 'ring', 'screws_ring'],
+        move: [{ parts: ['ring', 'foam'], dir: N, dist: -40 }, { parts: ['screws_ring'], dir: N, dist: -28, delay: 0.55 }],
+        need: '4 × M2.5 × 8 · 2 mm hex key',
+        body: '<ul><li>Lay the ring over the back of the screen, foam side down, with its holes over the holes in the bezel.</li><li>Screw in the four M2.5 × 8 in a cross pattern until they just stop.</li><li class="warn">Don\'t overtighten. The glass only needs holding.</li></ul>' },
+      { title: 'Mount the Pi', tag: 'Pi onto the standoffs', view: 'into', show: ['body', 'pi', 'screws_pi'],
+        move: [{ parts: ['pi'], dir: N, dist: 50 }, { parts: ['screws_pi'], dir: N, dist: 30, delay: 0.55 }],
+        need: (inst ? 'Box' : 'Puck body') + ' · Pi (with cooler) · 4 × M2.5 × 6 or 8',
+        body: '<ul><li>Place the Pi on the four standoffs with the cooler facing up, towards where the screen will go.</li><li>Screw it down. The screws cut their own thread the first time, so turn firmly but stop when snug.</li></ul>' },
+      { title: 'Dongle, power and antenna', tag: 'Leads out through the back (case shown see-through)', view: 'into', ghost: ['body'], show: ['body', 'pi', 'screws_pi', 'dongle', 'cable_power', 'cable_antenna', 'grommet'],
+        move: [{ parts: ['dongle'], dir: N, dist: 45 }, { parts: ['cable_power'], dir: N, dist: -45, delay: 0.25 }, { parts: ['cable_antenna'], dir: N, dist: -55, delay: 0.45 }, { parts: ['grommet'], dir: N, dist: -30, delay: 0.75 }],
+        need: 'Dongle · USB extension · power supply · antenna · grommet · foam tape',
+        body: '<ul><li>Plug the USB extension into the Pi and the dongle into it. Stick the dongle to the floor beside the Pi with a strip of foam tape.</li><li>Feed the power supply\'s USB-C plug in through the <b>large hole</b> from outside and plug it into the Pi.</li><li>From outside, push the antenna\'s SMA plug in through the <b>small port</b> and screw it onto the dongle.</li><li>Click the antenna cable into the grommet\'s slot and press the grommet into the port until it snaps.</li></ul>' },
+      { title: 'Close the case', tag: 'Bezel on, ' + screws() + ' × M3', view: 'iso', show: ALL.filter(function (p) { return p !== 'glass' && p !== 'stand'; }),
+        move: [{ parts: FRONT_GROUP, dir: N, dist: 70 }, { parts: ['screws_case'], dir: N, dist: 30, delay: 0.6 }],
+        need: 'Micro-HDMI cable · the screen\'s USB cable · ' + screws() + ' × M3 × 12 or 16 button head',
+        body: '<ul><li>Connect the micro-HDMI cable to the Pi\'s <b>HDMI 0</b> (next to the power socket) and the screen\'s USB cable to the Pi.</li><li>Tuck the cables down beside the Pi so nothing presses on the back of the screen.</li><li>Fit the bezel onto the ' + (inst ? 'box' : 'body') + ' with the top edges matching, then drive in the ' + screws() + ' M3 button-head screws until the heads sit in their recesses.</li></ul>' },
+      inst
+        ? { title: 'Sit it in the stand', tag: 'Into the stand', view: 'side', show: ALL.filter(function (p) { return p !== 'glass'; }),
+            move: [{ parts: ALL.filter(function (p) { return p !== 'stand'; }), dir: U, dist: 60 }],
+            need: 'Stand', body: '<ul><li>Lower the box into the stand: its underside sits on the shelf and its back leans on the rest.</li><li>The power and antenna leads come out through the window in the back of the stand.</li><li>Stand the antenna upright, high in a window, away from the Pi, ideally on a metal plate.</li></ul>' }
+        : { title: 'Stand it on the desk', tag: 'On its flat underside', view: 'side', show: ALL.filter(function (p) { return p !== 'glass' && p !== 'stand'; }),
+            move: [{ parts: ALL.filter(function (p) { return p !== 'stand'; }), dir: new THREE.Vector3(0, 0, 1), dist: 40 }],
+            need: 'A clear spot on the desk', body: '<ul><li>Stand the puck on its flat underside. It leans back 15° by itself.</li><li>Run the leads out of the back. Stand the antenna upright, high in a window, away from the Pi, ideally on a metal plate.</li></ul>' },
+      { title: 'Power on', tag: 'Ready', view: 'front', show: ALL.filter(function (p) { return inst || p !== 'stand'; }), screenOn: true,
+        need: 'Power supply plugged in',
+        body: '<ul><li>Plug in the power. After about a minute the radar opens full screen, with <b>RECEIVER+ADSBLOL</b> under the clock.</li><li class="check">Tap a plane, use + and −, pick a look in ⚙, and add your places with the pin button.</li><li>After a day or two of running, run <code>sudo readsb-gain autogain</code> over SSH to tune the receiver.</li></ul>' }
+    ];
+  }
+
+  // ---------- three.js stage ----------
+  var stage = document.getElementById('stage'), loadingEl = document.getElementById('loading');
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  stage.insertBefore(renderer.domElement, stage.firstChild);
+  var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 4 / 3, 1, 5000);
+  var controls = new THREE.OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.autoRotateSpeed = 1.2;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404a50, 0.85));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-300, 500, 400); scene.add(sun);
+  var fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(300, 150, -350); scene.add(fill);
+  var root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+
+  var cache = {}, model = null, step = 0, anim = null, screenTex = null;
+  new THREE.TextureLoader().load('screen.jpg', function (tx) { screenTex = tx; if (model) applyStep(false); });
+
+  function load(st) {
+    if (cache[st]) return Promise.resolve(cache[st]);
+    loadingEl.hidden = false;
+    return new Promise(function (resolve, reject) {
+      new THREE.GLTFLoader().load(st + '.json', function (gltf) {
+        var map = {};
+        gltf.scene.traverse(function (o) {
+          if (!o.isMesh) return;
+          var name = o.name || (o.parent && o.parent.name);
+          var metal = name.indexOf('screws') === 0;
+          o.material = new THREE.MeshStandardMaterial({ color: COL[name] || '#888', roughness: metal ? 0.35 : 0.7, metalness: metal ? 0.7 : 0.05, flatShading: true, transparent: true });
+          if (!metal && name !== 'foam') o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 35), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 })));
+          o.userData.base = o.position.clone();
+          map[name] = o;
+        });
+        // the lit screen: the radar picture on a disc over the visible area
+        var g = map.glass, disc = null;
+        if (g) {
+          var bb = new THREE.Box3().setFromBufferAttribute(g.geometry.attributes.position), c = bb.getCenter(new THREE.Vector3());
+          disc = new THREE.Mesh(new THREE.CircleGeometry(63.8, 96), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          var x = new THREE.Vector3().crossVectors(U, N).normalize();
+          disc.matrixAutoUpdate = false;
+          disc.matrix.makeBasis(x, U, N).setPosition(c.clone().addScaledVector(N, 0.35));
+          gltf.scene.add(disc);
+        }
+        cache[st] = { group: gltf.scene, map: map, disc: disc };
+        resolve(cache[st]);
+      }, undefined, reject);
+    }).finally(function () { loadingEl.hidden = true; });
+  }
+
+  var EXPLODE = { bezel: 70, screen: 52, glass: 52, foam: 42, ring: 32, screws_ring: 22, pi: 6, screws_pi: 18, screws_case: 95, body: -40, dongle: -40, cable_power: -75, cable_antenna: -85, grommet: -70, stand: -40 };
+  function ease(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+
+  function applyStep(animate) {
+    if (!model) return;
+    var S = STEPS()[step], show = {};
+    S.show.forEach(function (p) { show[p] = true; });
+    Object.keys(model.map).forEach(function (name) {
+      var o = model.map[name];
+      o.visible = !!show[name] || (name === 'glass' && !!show.screen);
+      o.position.copy(o.userData.base);
+      if (S.explode) {
+        o.position.addScaledVector(N, 1.8 * (EXPLODE[name] || 0));
+        if (name === 'stand') o.position.z -= 40;
+      }
+      o.material.emissive && o.material.emissive.setHex(0x000000);
+      var ghost = (S.ghost || []).indexOf(name) >= 0;
+      o.material.opacity = ghost ? 0.28 : 1; o.material.depthWrite = !ghost;
+      o.children.forEach(function (ch) { if (ch.material) ch.material.opacity = ghost ? 0.08 : 0.25; });
+    });
+    if (model.disc) {
+      var on = !!S.screenOn && !!screenTex;
+      model.disc.visible = on;
+      if (on) { model.disc.material.map = screenTex; model.disc.material.needsUpdate = true; }
+    }
+    anim = null;
+    if (S.move && animate !== false) anim = { start: performance.now(), moves: S.move };
+    else if (S.move && animate === false) { /* show finished state */ }
+    document.getElementById('tag').textContent = S.tag;
+  }
+
+  function tick(now) {
+    if (anim && model) {
+      var done = true;
+      anim.moves.forEach(function (m) {
+        var dur = 1300, t0 = (m.delay || 0) * 1600, p = Math.max(0, Math.min(1, (now - anim.start - t0) / dur));
+        if (p < 1) done = false;
+        var k = (1 - ease(p)) * m.dist;
+        m.parts.forEach(function (name) {
+          var o = model.map[name]; if (!o) return;
+          o.position.copy(o.userData.base).addScaledVector(m.dir, k);
+          var glow = p > 0 && p < 1 ? 0.55 * Math.sin(p * Math.PI) : 0;
+          if (o.material.emissive) o.material.emissive.setRGB(glow * 0.85, glow * 0.45, 0);
+        });
+      });
+      if (done) { anim = null; }
+    }
+    controls.update(); renderer.render(scene, camera); requestAnimationFrame(tick);
+  }
+
+  function frame(view) {
+    if (!model) return;
+    var box = new THREE.Box3();
+    model.group.traverse(function (o) { if (o.isMesh && o.visible) box.expandByObject(o); });
+    if (box.isEmpty()) box.setFromObject(root);
+    var c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+    // three.js coordinates: model x stays x, model z becomes y, model y becomes -z
+    var n3 = new THREE.Vector3(N.x, N.z, -N.y);
+    var dirs = {
+      front: n3.clone().add(new THREE.Vector3(-0.25, 0.12, 0)),
+      back: n3.clone().negate().add(new THREE.Vector3(0.35, 0.35, 0)),
+      iso: n3.clone().add(new THREE.Vector3(-0.8, 0.45, 0)),
+      side: new THREE.Vector3(1, 0.28, 0.25),
+      into: n3.clone().add(new THREE.Vector3(-0.35, 0.65, 0))
+    };
+    var d = (dirs[view] || dirs.iso).normalize();
+    controls.target.copy(c);
+    camera.position.copy(c).addScaledVector(d, size * 1.45);
+    camera.near = size / 100; camera.far = size * 20; camera.updateProjectionMatrix();
+  }
+
+  // ---------- UI ----------
+  var listEl = document.getElementById('list');
+  function render(animate) {
+    var steps = STEPS(), S = steps[step];
+    document.getElementById('stepno').textContent = 'Step ' + step + ' of ' + (steps.length - 1);
+    if (step === 0) document.getElementById('stepno').textContent = 'Before you start';
+    document.getElementById('title').textContent = S.title;
+    document.getElementById('need').textContent = 'You need: ' + S.need;
+    document.getElementById('body').innerHTML = S.body;
+    document.getElementById('prev').disabled = step === 0;
+    document.getElementById('next').textContent = step === steps.length - 1 ? 'Done ✓' : 'Next step →';
+    document.getElementById('next').disabled = step === steps.length - 1;
+    document.getElementById('replay').hidden = !S.move;
+    listEl.innerHTML = '';
+    steps.forEach(function (s, i) {
+      var li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; if (i === step) b.setAttribute('aria-current', 'step'); if (i < step) b.className = 'done';
+      b.innerHTML = '<span class="n">' + (i === 0 ? '•' : i < step ? '✓' : i) + '</span><span></span>';
+      b.lastChild.textContent = s.title;
+      b.addEventListener('click', function () { go(i); });
+      li.appendChild(b); listEl.appendChild(li);
+    });
+    var legend = document.getElementById('legend'); legend.innerHTML = '';
+    S.show.filter(function (p) { return NAMES[p]; }).forEach(function (p) {
+      var sp = document.createElement('span'); sp.innerHTML = '<i></i>'; sp.firstChild.style.background = COL[p];
+      sp.appendChild(document.createTextNode(NAMES[p] + (p === 'screws_case' ? ' (' + screws() + ')' : ''))); legend.appendChild(sp);
+    });
+    applyStep(animate); frame(S.view);
+    try { localStorage.setItem('radar-guide', JSON.stringify({ step: step, style: style })); } catch (e) { /* ignore */ }
+  }
+  function go(i) { step = Math.max(0, Math.min(STEPS().length - 1, i)); render(true); }
+  document.getElementById('prev').addEventListener('click', function () { go(step - 1); });
+  document.getElementById('next').addEventListener('click', function () { go(step + 1); });
+  document.getElementById('replay').addEventListener('click', function () { applyStep(true); });
+  document.getElementById('spin').addEventListener('click', function (e) { controls.autoRotate = !controls.autoRotate; e.target.setAttribute('aria-pressed', String(controls.autoRotate)); });
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest && e.target.closest('input,textarea')) return;
+    if (e.key === 'ArrowRight') go(step + 1);
+    if (e.key === 'ArrowLeft') go(step - 1);
+  });
+  function setStyle(st) {
+    style = st;
+    document.getElementById('st-puck').setAttribute('aria-pressed', String(st === 'puck'));
+    document.getElementById('st-instrument').setAttribute('aria-pressed', String(st === 'instrument'));
+    load(st).then(function (m) {
+      if (model) root.remove(model.group);
+      model = m; root.add(m.group); render(true);
+    }).catch(function () { loadingEl.textContent = 'The 3D model could not be loaded.'; loadingEl.hidden = false; });
+  }
+  document.getElementById('st-puck').addEventListener('click', function () { setStyle('puck'); });
+  document.getElementById('st-instrument').addEventListener('click', function () { setStyle('instrument'); });
+
+  function resize() { var w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  window.addEventListener('resize', resize); resize();
+  try { var s0 = JSON.parse(localStorage.getItem('radar-guide') || 'null'); if (s0) { step = s0.step | 0; style = s0.style === 'instrument' ? 'instrument' : 'puck'; } } catch (e) { /* ignore */ }
+  requestAnimationFrame(tick);
+  setStyle(style);
+})();
+</script>
+</html>

@@ -1,6 +1,6 @@
 # Assembling the Overhead Radar
 
-For the Waveshare 5″ round screen, Raspberry Pi 5, RTL-SDR V3 and the printed case. There's an interactive 3D version of the case, with these same steps, in `case/viewer/index.html`.
+For the Waveshare 5″ round screen, Raspberry Pi 5, RTL-SDR V3 and the printed case. An animated 3D version of these steps is in `case/guide/index.html`. Serve that folder with `python3 -m http.server` and open it in a browser. There's an interactive 3D version of the case, with these same steps, in `case/viewer/index.html`.
 
 ## What to print (`case/stl/waveshare-5in-round/`)
 
