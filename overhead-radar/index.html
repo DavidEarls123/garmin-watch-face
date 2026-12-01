@@ -152,6 +152,8 @@
          color: var(--ctl-fg, #a9c4d2); font: 600 clamp(14px, 3.6vmin, 20px)/1 ui-monospace, 'DejaVu Sans Mono', monospace; display: grid;
          place-items: center; cursor: pointer; padding: 0; opacity: .7; touch-action: manipulation; }
   .ctl:hover, .ctl:active { opacity: 1; border-color: var(--ctl-hi, #6aa7c4); }
+  .ctl[aria-pressed="true"] { opacity: 1; border-color: var(--ctl-hi, #ffb547); color: var(--ctl-hi, #ffb547); border-width: 2px; }
+  body.panning canvas { cursor: grab; touch-action: none; }
   .ctl svg { width: 52%; height: 52%; }
   .check { display: flex !important; align-items: center; gap: 6px; }
   .check input { width: auto; }
@@ -200,6 +202,7 @@
 <button class="ctl" id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (-)">−</button>
 <button class="ctl" id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
 <button class="ctl" id="places-btn" type="button" aria-label="Places" title="Places (L)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
+<button class="ctl" id="pan-btn" type="button" aria-label="Move the map" aria-pressed="false" title="Move the map (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
 <button class="ctl" id="gear" type="button" aria-label="Settings" title="Settings (S)">⚙</button>
 <button class="ctl" id="sports-btn" type="button" aria-label="Upcoming sport" title="Upcoming sport (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg></button>
 <div class="panel" id="panel" hidden>
@@ -572,7 +575,10 @@
       });
       return path;
     }
-    geoLods = lods.map(function (l) { return { maxRange: l.maxRange, region: l.region, land: mk(l.land, true, l.scale), coast: mk(l.coast, false, l.scale), lakes: mk(l.lakes, true, l.scale) }; });
+    // each level is turned into paths only when it is first needed, so moving the centre stays quick
+    geoLods = lods.map(function (l) {
+      return { maxRange: l.maxRange, region: l.region, build: function () { this.land = mk(l.land, true, l.scale); this.coast = mk(l.coast, false, l.scale); this.lakes = mk(l.lakes, true, l.scale); } };
+    });
     function mkLines(rings, scale) {
       var path = new Path2D();
       (rings || []).forEach(function (r) {
@@ -580,12 +586,19 @@
       });
       return path;
     }
-    roadLods = (G.roads || []).map(function (l) { return { maxRange: l.maxRange, m: mkLines(l.m, l.scale), t: mkLines(l.t, l.scale), p: mkLines(l.p, l.scale) }; });
+    roadLods = (G.roads || []).map(function (l) {
+      return { maxRange: l.maxRange, build: function () { this.m = mkLines(l.m, l.scale); this.t = mkLines(l.t, l.scale); this.p = mkLines(l.p, l.scale); } };
+    });
     geoVersion++;
   }
   var roadLods = [], geoVersion = 0;
   function roadsFor(range) {
-    for (var i = 0; i < roadLods.length; i++) if (roadLods[i].maxRange == null || range <= roadLods[i].maxRange) return roadLods[i];
+    for (var i = 0; i < roadLods.length; i++) {
+      var g = roadLods[i];
+      if (g.maxRange != null && range > g.maxRange) continue;
+      if (!g.m && g.build) g.build();
+      return g;
+    }
     return null;
   }
   // The map changes only when the centre, zoom, size or look changes, so it is drawn once into its own canvas.
@@ -637,6 +650,7 @@
       var g = geoLods[i], r = g.region;
       if (g.maxRange != null && range > g.maxRange) continue;
       if (r && !(CFG.lon - dLon >= r[0] && CFG.lat - dLat >= r[1] && CFG.lon + dLon <= r[2] && CFG.lat + dLat <= r[3])) continue;
+      if (!g.land && g.build) g.build();
       return g;
     }
     return null;
@@ -1047,11 +1061,12 @@
 
     // satellite imagery under everything (Sentinel-2 cloudless)
     var sat = L.map === 'satellite';
-    if (sat) drawSatellite(cx, cy, k, range, W);
+    var pdx = pan.dx * pan.scale, pdy = pan.dy * pan.scale;   // map being dragged (pan mode)
+    if (sat) drawSatellite(cx + pdx, cy + pdy, k, range, W);
 
     // land, coast, lakes and roads (finer outlines when zoomed in), cached between frames
     var ml = mapLayer(W, cx, cy, k, range, u, sat), gp = ml.gp;
-    ctx.drawImage(ml.canvas, 0, 0);
+    ctx.drawImage(ml.canvas, pdx, pdy);
 
     // sweep
     if (L.sweep && C.sweep && !reduceMotion && ctx.createConicGradient) {
@@ -1096,6 +1111,7 @@
 
     if (sat) { ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = Math.max(2, u * 0.6); }
 
+    ctx.save(); ctx.translate(pdx, pdy);   // places and traffic move with the map while it is dragged
     // places (names are drawn later, only where they don't collide with aircraft labels)
     // ---- map names: towns, airfields and areas never overlap each other or the fixed text ----
     var mapBoxes = [];
@@ -1270,6 +1286,7 @@
         }
       });
     }
+    ctx.restore();
     ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)';
     if (L.scanlines) scanlines(W);
     ctx.restore();
@@ -1414,7 +1431,41 @@
     try { localStorage.setItem('overhead-radar-range', String(CFG.rangeIdx)); } catch (e) { /* ignore */ }
   }
   var picking = false, hitTargets = [], selectedHex = null, nearestHex = null, trackCardRect = null, track = null, legendArc = null;
+  // ---------- pan: with the pan button on, drag the map; it re-centres where you let go ----------
+  var pan = { on: false, dx: 0, dy: 0, scale: 1, down: null, moved: false };
+  var panBtn = document.getElementById('pan-btn');
+  function setPan(on) {
+    pan.on = on; panBtn.setAttribute('aria-pressed', String(on));
+    document.body.classList.toggle('panning', on);
+  }
+  panBtn.addEventListener('click', function () { setPan(!pan.on); });
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!pan.on || picking || display.mode === 'weather') return;
+    var rc = canvas.getBoundingClientRect();
+    pan.down = { x: e.clientX, y: e.clientY, w: rc.width }; pan.moved = false;
+    pan.scale = S * dpr / rc.width;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!pan.down) return;
+    pan.dx = e.clientX - pan.down.x; pan.dy = e.clientY - pan.down.y;
+    if (Math.hypot(pan.dx, pan.dy) > 6) pan.moved = true;
+  });
+  function endPan() {
+    if (!pan.down) return;
+    var d = pan.down; pan.down = null;
+    if (pan.moved) {
+      var kc = d.w / 2 * 0.94 / CFG.ranges[CFG.rangeIdx];
+      var ll = fromXY(-pan.dx / kc, pan.dy / kc);
+      setCentre(ll[0], ll[1], 'Map moved', false);
+    }
+    pan.dx = pan.dy = 0;
+  }
+  canvas.addEventListener('pointerup', endPan);
+  canvas.addEventListener('pointercancel', endPan);
+
   canvas.addEventListener('click', function (e) {
+    if (pan.moved) { pan.moved = false; return; }   // the end of a drag is not a tap
     if (!picking && display.mode === 'weather') { openWxPanel(); return; }
     if (!picking) {
       // tap a plane to open its details
@@ -1440,6 +1491,7 @@
     if (!calEl.hidden) { if (e.key === 'Escape') closeCal(); return; }
     if (!keyPanel.hidden) { if (e.key === 'Escape') keyPanel.hidden = true; return; }
     if (e.key === 'p' || e.key === 'P') { e.preventDefault(); openSports(); return; }
+    if ((e.key === 'm' || e.key === 'M') && sportsPanel.hidden) { e.preventDefault(); setPan(!pan.on); return; }
     if (!sportsPanel.hidden) { if (e.key === 'Escape') setSportMode(false); return; }
     if (!studio.hidden && studioMode() === 'none' && e.key === 'Escape') { closeStudio(); return; }
     if (!placesPanel.hidden) { if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') closePlaces(); return; }
@@ -2405,7 +2457,7 @@
   });
 
   // controls sit just inside the scope edge: zoom at 4 and 8 o'clock, places and settings either side of the nearest card
-  var CONTROLS = [['zoom-out', 242, 0.86], ['zoom-in', 118, 0.86], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 300, 0.84]];
+  var CONTROLS = [['zoom-out', 242, 0.86], ['zoom-in', 118, 0.86], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 300, 0.84], ['pan-btn', 60, 0.82]];
   var ctlRects = [];   // on-screen buttons, in canvas CSS pixels, so map names keep clear of them
   function placeControls() {
     CONTROLS.forEach(function (c) {
