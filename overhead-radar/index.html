@@ -381,6 +381,7 @@
   if (params.get('name')) CFG.name = params.get('name').toUpperCase();
 
   var PRESETS = [
+    { name: 'Home', lat: 53.278, lon: -8.592 },   // your house (also the gold star on the map)
     { name: 'Galway', lat: 53.2707, lon: -9.0568 },
     { name: 'Carnmore', lat: 53.3003, lon: -8.9416 },
     { name: 'Shannon', lat: 52.7020, lon: -8.9248 },
@@ -426,7 +427,7 @@
     { id: 'Limerick', lat: 52.6640, lon: -8.6230, kind: 'town' }
   ];
   // Your house: a small star on the map.
-  var HOME_STAR = { lat: 53.278, lon: -8.592 };
+  var HOME_STAR = PRESETS[0];
   // Area names, drawn faintly behind everything.
   var AREAS = [
     { id: 'GALWAY BAY', lat: 53.17, lon: -9.30, from: 10, to: 40 },
@@ -1092,8 +1093,8 @@
       });
     }
 
-    // home marker
-    ctx.strokeStyle = C.home; ctx.lineWidth = Math.max(1, u * 0.25);
+    // centre cross (left out when the home star sits on the centre)
+    if (Math.hypot(hxy[0], hxy[1]) * k > u * 1.5) ctx.strokeStyle = C.home; else ctx.strokeStyle = 'rgba(0,0,0,0)'; ctx.lineWidth = Math.max(1, u * 0.25);
     ctx.beginPath(); ctx.moveTo(cx - u * 1.4, cy); ctx.lineTo(cx + u * 1.4, cy); ctx.moveTo(cx, cy - u * 1.4); ctx.lineTo(cx, cy + u * 1.4); ctx.stroke();
 
     // tracked flight: the path it has flown since tracking started
