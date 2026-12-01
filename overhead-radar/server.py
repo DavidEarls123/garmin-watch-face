@@ -23,9 +23,11 @@ import functools
 import gzip
 import json
 import re
+import sys
 import threading
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -40,7 +42,7 @@ TRACE_URLS = [
 # Satellite imagery: Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0, personal use), Web Mercator tiles.
 # Upcoming sport from ESPN's public scoreboards (unofficial, no key). GAA and horse racing have no free
 # open feed wired up yet; add those to sports-extra.json (see sports-extra.example.json).
-ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/{path}/scoreboard?dates={d0}-{d1}&limit=300"
+ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/{path}/scoreboard?dates={dates}"
 SPORT_SOURCES = [
     ("soccer", "Premier League", "soccer/eng.1"),
     ("soccer", "Champions League", "soccer/uefa.champions"),
@@ -406,8 +408,25 @@ class Lookup:
             sport, comp, path = src
             d0 = time.strftime("%Y%m%d", time.gmtime())
             d1 = time.strftime("%Y%m%d", time.gmtime(time.time() + days * 86400))
-            return self._cached(("sport", path, d0, days),
-                                lambda: parse_espn(self._get_json(ESPN_URL.format(path=path, d0=d0, d1=d1)), sport, comp), ttl=1800)
+            def fetch():
+                try:   # the whole fortnight in one request
+                    return parse_espn(self._get_json(ESPN_URL.format(path=path, dates=f"{d0}-{d1}")), sport, comp)
+                except urllib.error.HTTPError as e:
+                    if e.code != 400:
+                        raise
+                # some competitions refuse a date range: ask one day at a time instead
+                out, seen = [], set()
+                for i in range(days + 1):
+                    day = time.strftime("%Y%m%d", time.gmtime(time.time() + i * 86400))
+                    try:
+                        evs = parse_espn(self._get_json(ESPN_URL.format(path=path, dates=day)), sport, comp)
+                    except urllib.error.HTTPError:
+                        continue
+                    for e in evs:
+                        if (e["title"], e["time"]) not in seen:
+                            seen.add((e["title"], e["time"])); out.append(e)
+                return out
+            return self._cached(("sport", path, d0, days), fetch, ttl=1800)
         results = list(self.pool.map(one, SPORT_SOURCES))
         events = [e for r in results if r for e in r]
         sources = [{"sport": s_[0], "competition": s_[1], "ok": r is not None} for s_, r in zip(SPORT_SOURCES, results)]
@@ -710,6 +729,7 @@ def main():
     ap.add_argument("--no-lookups", action="store_true", help="don't look up routes, owners or photos for tapped aircraft")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)   # log lines reach journalctl straight away, with the right time
 
     Handler.args = args
     Handler.feed = Feed(args)
