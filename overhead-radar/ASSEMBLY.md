@@ -35,14 +35,14 @@ Steps 1–3 test everything on the bench first.
    - Power up and check the picture and touch.
    - **Tape-mark the top edge of the screen.**
    - If there's no picture, add the `config.txt` lines from the Waveshare wiki's "5inch 1080x1080 LCD" page.
-3. **Install the software.** Plug the dongle into the USB extension and the extension into the Pi. Screw the antenna's SMA plug onto the dongle; you don't need the MCX adapter. Then, in a terminal:
+3. **Install the software.** Plug the dongle into the USB extension and the extension into the Pi. Screw the antenna's SMA plug onto the dongle; you don't need the MCX adapter. Plug in a USB keyboard. Open **Terminal** (the black `>_` icon on the top bar, or Ctrl+Alt+T) and type these, pressing Enter after each:
    ```bash
-   git clone -b claude/garmin-forerunner-watchface-options-esgt9b https://github.com/davidearls123/garmin-watch-face.git
+   git clone https://github.com/davidearls123/garmin-watch-face.git
    cd garmin-watch-face/overhead-radar
-   sudo ./tools/setup-pi.sh --with-receiver --lat 53.2707 --lon -9.0568 --name Galway
+   sudo ./tools/setup-pi.sh --with-receiver --lat 53.2707 --lon -9.0568 --name Galway --theme greenchart
    sudo reboot
    ```
-   If the repository is private, Git asks you to sign in: use your GitHub username and a personal access token as the password. After the reboot, the radar opens full screen and shows **RECEIVER+ADSBLOL** under the clock. Try tapping a plane, zooming, changing place, and tracking a flight.
+   The project is public, so no GitHub sign-in is needed. The setup asks for your Pi password (nothing shows as you type it) and takes 15–25 minutes. After the reboot, the radar opens full screen and shows **RECEIVER+ADSBLOL** under the clock. Try tapping a plane, zooming, changing place, and tracking a flight. A picture-by-picture version of this step, with what you'll see and fixes for common errors, is in `docs/install-software.html`.
 4. **Shut down** with `sudo shutdown now`, then unplug everything.
 5. **Pad the retaining ring.** Run the foam tape around the ring's flat face near its inner edge. Butt the ends; don't overlap them. **Leave the backing film on** the exposed side, so it cushions the screen rather than gluing it.
 6. **Screen into the bezel.** Lay the bezel face-down on a cloth and drop the screen in face-down, with the **taped top edge at the top**. On the instrument, the top is opposite the stand window; on the puck, it's opposite the flat. Screw the ring on with 4 × M2.5 × 8, tightening in a cross pattern until snug. **Don't overtighten.**

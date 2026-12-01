@@ -1,0 +1,211 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installing the Radar Software</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE work: a step card you follow at the Pi, keyboard in hand
+   IDEA the Pi's own desktop and Terminal window, with exactly what to type and what you'll see back
+   PICTURE the Raspberry Pi OS top bar drawn large with the Terminal icon marked, then a terminal per step
+   COLOUR white sheet, ink #101418, terminal black with green prompt, one yellow slab marking what you type
+   TYPE Manrope 800 + Manrope, JetBrains Mono for commands
+   LAYOUT title, the top-bar picture full width; then each step as text left, terminal right; stacked on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--muted:light-dark(#566069,#9aa5ae);--line:light-dark(#e1e5e9,#273038);--panel:light-dark(#f5f7f9,#171d23);
+  --term:#0e1114;--termink:#e6edf3;--prompt:#4ade80;--path:#60a5fa;--out:#9aa5ae;--yellow:#ffd84a;--red:#e5484d;--ok:#1f9d57}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Manrope',system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+.lede{margin:0;color:var(--muted);max-width:70ch}
+.good{display:inline-block;margin-top:12px;background:var(--yellow);color:#101418;font-weight:600;padding:6px 12px;border-radius:8px}
+.bar{margin-top:20px;border:1px solid var(--line);border-radius:16px;overflow-x:auto;background:var(--panel)}
+.bar svg{display:block;width:100%;min-width:720px;height:auto}
+.bar text{font-family:'Manrope',system-ui,sans-serif}
+.cap{font-size:14px;color:var(--muted);margin:8px 2px 0}
+.step{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:26px;padding-block:22px;border-top:1px solid var(--line);align-items:start}
+@media(max-width:860px){.step{grid-template-columns:1fr;gap:12px}}
+.num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:800;margin-right:10px;vertical-align:middle}
+h2{display:flex;align-items:center;font-weight:800;font-size:22px;line-height:1.2;margin:0 0 6px}
+.step p{margin:6px 0 0}
+.step ul{margin:6px 0 0;padding-left:20px}
+.step li{margin:3px 0}
+.term{background:var(--term);color:var(--termink);border-radius:12px;overflow:hidden;font:14px/1.55 'JetBrains Mono',ui-monospace,monospace}
+.term .tb{display:flex;align-items:center;gap:6px;padding:8px 12px;background:#1b2027;color:#9aa5ae;font:12px 'Manrope',sans-serif}
+.term .tb i{width:10px;height:10px;border-radius:50%;background:#3a424b;display:inline-block}
+.term .tb span{margin-left:auto}
+.term pre{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.p{color:var(--prompt)}.d{color:var(--path)}.o{color:var(--out)}
+.cmd{background:var(--yellow);color:#101418;padding:1px 3px;border-radius:3px}
+.copy{border:1px solid #3a424b;background:#1b2027;color:#e6edf3;border-radius:999px;padding:3px 10px;font:12px 'Manrope',sans-serif;cursor:pointer}
+.copy:hover{border-color:var(--yellow)}
+code{font:14px 'JetBrains Mono',ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 4px}
+.opt{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin-top:8px;font-size:15px}
+.opt code{white-space:nowrap;align-self:start}
+.warn{color:var(--red);font-weight:600}
+.tick{color:var(--ok);font-weight:600}
+.trouble{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.trouble div{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.trouble b{display:block;font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.trouble p{margin:4px 0 0;font-size:15px}
+h3{font-weight:800;font-size:24px;margin:0 0 12px}
+</style>
+
+<div class="band"><div class="wrap">
+  <h1>Installing the radar software</h1>
+  <p class="lede">You type four short commands on the Pi. The setup script does everything else: the receiver software, the radar, and starting full screen at power-on. It takes 15–25 minutes, mostly waiting.</p>
+  <span class="good">No GitHub account or password needed: the project is public.</span>
+
+  <div class="bar" aria-label="The Raspberry Pi desktop's top bar with the Terminal icon marked">
+    <svg viewBox="0 0 1000 190" role="img">
+      <rect x="0" y="0" width="1000" height="190" fill="var(--panel)"/>
+      <!-- top bar -->
+      <rect x="30" y="40" width="940" height="46" rx="6" fill="#f0f0f0" stroke="#cfd4d9"/>
+      <!-- raspberry menu -->
+      <g transform="translate(58 63)"><circle r="13" fill="#c51a4a"/><circle cx="-5" cy="-3" r="4" fill="#e04a74"/><circle cx="5" cy="-3" r="4" fill="#e04a74"/><circle cy="5" r="4" fill="#e04a74"/><path d="M-6 -12 q6 -6 12 0" stroke="#2f9e44" stroke-width="3" fill="none"/></g>
+      <!-- browser -->
+      <g transform="translate(102 63)"><circle r="12" fill="#3b82f6"/><path d="M-12 0h24M0 -12c6 6 6 18 0 24M0 -12c-6 6 -6 18 0 24" stroke="#fff" stroke-width="2" fill="none"/></g>
+      <!-- files -->
+      <g transform="translate(144 63)"><path d="M-12 -8h9l3 3h12v15h-24z" fill="#f2b53a"/></g>
+      <!-- terminal -->
+      <g transform="translate(188 63)"><rect x="-14" y="-12" width="28" height="24" rx="3" fill="#15191d"/><path d="M-8 -4l5 4-5 4" stroke="#4ade80" stroke-width="2.4" fill="none"/><path d="M0 5h7" stroke="#e6edf3" stroke-width="2.4"/></g>
+      <circle cx="188" cy="63" r="24" fill="none" stroke="#e5484d" stroke-width="4"/>
+      <!-- right side -->
+      <g transform="translate(860 63)" fill="#4b5560"><path d="M-12 2a17 17 0 0 1 24 0M-8 6a11 11 0 0 1 16 0" stroke="#4b5560" stroke-width="2.4" fill="none"/><circle cy="10" r="2.4"/></g>
+      <text x="935" y="69" text-anchor="end" font-size="15" fill="#4b5560">12:34</text>
+      <!-- callouts -->
+      <path d="M188 92 V 128" stroke="#e5484d" stroke-width="3"/>
+      <text x="188" y="152" text-anchor="middle" font-size="17" font-weight="800" fill="var(--ink)">Terminal: click this</text>
+      <text x="188" y="174" text-anchor="middle" font-size="14" fill="var(--muted)">or press Ctrl + Alt + T</text>
+      <path d="M860 92 V 120" stroke="var(--muted)" stroke-width="2"/>
+      <text x="860" y="144" text-anchor="middle" font-size="15" font-weight="600" fill="var(--ink)">Wi-Fi: should show bars</text>
+      <text x="860" y="164" text-anchor="middle" font-size="13" fill="var(--muted)">(set in Raspberry Pi Imager)</text>
+      <text x="58" y="26" text-anchor="middle" font-size="13" fill="var(--muted)">menu</text>
+      <text x="102" y="26" text-anchor="middle" font-size="13" fill="var(--muted)">web</text>
+      <text x="144" y="26" text-anchor="middle" font-size="13" fill="var(--muted)">files</text>
+    </svg>
+  </div>
+  <p class="cap">The top bar of the Raspberry Pi desktop, drawn large. The exact icons can look a little different depending on the OS version; the Terminal is the small black box with <code>&gt;_</code> on it.</p>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+
+  <div class="step">
+    <div>
+      <h2><span class="num">1</span>Get ready</h2>
+      <ul>
+        <li>The Pi is wired up as in the <b>bench test wiring</b>, and the desktop shows on the round screen.</li>
+        <li><b>Wi-Fi is connected</b>: the Wi-Fi symbol at the top right has bars.</li>
+        <li>A <b>USB keyboard</b> is plugged into the Pi. Typing commands on the touchscreen is painful.</li>
+        <li>The <b>dongle</b> is plugged in through the USB extension, with the antenna screwed on (SMA plug, no adapter needed).</li>
+      </ul>
+      <p>Then open the <b>Terminal</b> (picture above). A black window appears with a line ending in <code>$</code>. That's the prompt: it's waiting for you to type.</p>
+    </div>
+    <div class="term"><div class="tb"><i></i><i></i><i></i><span>Terminal</span></div><pre><span class="p">you@radar</span>:<span class="d">~</span> $ <span class="o">▌</span>
+<span class="o"># "you" is the username you chose in Imager,
+# "radar" is the Pi's name. Yours may differ.</span></pre></div>
+  </div>
+
+  <div class="step">
+    <div>
+      <h2><span class="num">2</span>Download the project</h2>
+      <p>Type this line exactly (the highlighted part), then press <b>Enter</b>. It copies the project from GitHub onto the Pi.</p>
+      <p class="tick">Done when you see <code>done.</code> and the prompt comes back.</p>
+    </div>
+    <div class="term"><div class="tb"><i></i><i></i><i></i><span><button type="button" class="copy" data-copy="git clone https://github.com/davidearls123/garmin-watch-face.git">Copy</button></span></div><pre><span class="p">you@radar</span>:<span class="d">~</span> $ <span class="cmd">git clone https://github.com/davidearls123/garmin-watch-face.git</span>
+<span class="o">Cloning into 'garmin-watch-face'...
+remote: Enumerating objects: ...
+Receiving objects: 100% ... done.
+Resolving deltas: 100% ... done.</span>
+<span class="p">you@radar</span>:<span class="d">~</span> $</pre></div>
+  </div>
+
+  <div class="step">
+    <div>
+      <h2><span class="num">3</span>Go into the radar folder</h2>
+      <p>Type this and press <b>Enter</b>. It moves you into the folder you just downloaded. Nothing is printed, but the prompt changes to show the folder name.</p>
+    </div>
+    <div class="term"><div class="tb"><i></i><i></i><i></i><span><button type="button" class="copy" data-copy="cd garmin-watch-face/overhead-radar">Copy</button></span></div><pre><span class="p">you@radar</span>:<span class="d">~</span> $ <span class="cmd">cd garmin-watch-face/overhead-radar</span>
+<span class="p">you@radar</span>:<span class="d">~/garmin-watch-face/overhead-radar</span> $</pre></div>
+  </div>
+
+  <div class="step">
+    <div>
+      <h2><span class="num">4</span>Run the setup</h2>
+      <p>Type this as <b>one line</b> (it wraps in the box below, but it's a single line) and press <b>Enter</b>:</p>
+      <div class="opt">
+        <code>sudo</code><span>runs it with admin rights. It asks for <b>your Pi password</b> (the one you set in Imager). <span class="warn">Nothing appears as you type it; that's normal.</span> Press Enter.</span>
+        <code>--with-receiver</code><span>sets up your RTL-SDR V3 dongle as well.</span>
+        <code>--lat --lon</code><span>your home position. Galway is filled in; for your house, right-click it in Google Maps and click the numbers at the top to copy them.</span>
+        <code>--name</code><span>the name shown under the clock.</span>
+        <code>--theme</code><span>the starting look (optional, change it later in ⚙).</span>
+      </div>
+      <p>It prints a heading for each stage (<code>==&gt; Packages</code>, <code>==&gt; readsb</code>…) and lots of text in between. <b>Leave it alone for 15–25 minutes</b> until it says <code>Done.</code></p>
+    </div>
+    <div class="term"><div class="tb"><i></i><i></i><i></i><span><button type="button" class="copy" data-copy="sudo ./tools/setup-pi.sh --with-receiver --lat 53.2707 --lon -9.0568 --name Galway --theme greenchart">Copy</button></span></div><pre><span class="p">you@radar</span>:<span class="d">~/garmin-watch-face/overhead-radar</span> $ <span class="cmd">sudo ./tools/setup-pi.sh --with-receiver --lat 53.2707 --lon -9.0568 --name Galway --theme greenchart</span>
+<span class="o">[sudo] password for you:</span>        <span class="o">← type it, nothing shows</span>
+
+==&gt; Packages
+<span class="o">...</span>
+==&gt; readsb (decodes ADS-B from the dongle)
+<span class="o">... a few minutes of building ...</span>
+==&gt; Receiver location
+==&gt; Overhead Radar service (hybrid)
+==&gt; Full-screen start at login
+==&gt; Checks
+Radar server: running on http://localhost:8000
+readsb: writing /run/readsb/aircraft.json
+
+Done. Reboot to start the full-screen display:  sudo reboot</pre></div>
+  </div>
+
+  <div class="step">
+    <div>
+      <h2><span class="num">5</span>Restart</h2>
+      <p>Type this and press <b>Enter</b>. The Pi restarts; after about a minute the <b>radar fills the round screen</b> by itself.</p>
+      <p class="tick">Check: under the clock it should say <b>GALWAY · RECEIVER+ADSBLOL</b>. That means both your antenna and the internet feed are working. Then tap a plane and try the buttons.</p>
+      <p>Now carry on with <b>step 4 of the build</b>: shut down and unplug to start building it into the case.</p>
+    </div>
+    <div class="term"><div class="tb"><i></i><i></i><i></i><span><button type="button" class="copy" data-copy="sudo reboot">Copy</button></span></div><pre><span class="p">you@radar</span>:<span class="d">~/garmin-watch-face/overhead-radar</span> $ <span class="cmd">sudo reboot</span></pre></div>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+  <h3>Typing tips</h3>
+  <ul>
+    <li>Type it <b>exactly</b>: spaces, dots, slashes and dashes all matter. <code>--</code> is two minus signs.</li>
+    <li>Press <b>Tab</b> part-way through a folder name and the Pi finishes it for you.</li>
+    <li>Press the <b>Up arrow</b> to bring back the last command if you need to run it again or fix a typo.</li>
+    <li><b>Easier option:</b> if you have a home computer, you can type from it instead. Open a terminal there and run <code>ssh you@radar.local</code> (your username and Pi name), then copy and paste the commands from this page.</li>
+  </ul>
+
+  <h3 style="margin-top:24px">If it says…</h3>
+  <div class="trouble">
+    <div><b>Could not resolve host: github.com</b><p>The Pi isn't online. Check the Wi-Fi symbol at the top right; click it and pick your network.</p></div>
+    <div><b>fatal: destination path 'garmin-watch-face' already exists</b><p>You've downloaded it before. Skip step 2 and carry on from step 3.</p></div>
+    <div><b>No such file or directory</b><p>A typo in the folder name, or you're in the wrong place. Run <code>cd ~</code> and redo step 3.</p></div>
+    <div><b>Permission denied</b><p>You missed <code>sudo</code> at the start, or the <code>./</code> before <code>tools</code>.</p></div>
+    <div><b>Sorry, try again.</b><p>Wrong password. Type it slowly; it's the one from Imager, and it's case-sensitive.</p></div>
+    <div><b>readsb: no data yet</b><p>The dongle wasn't detected. Check it's plugged in, reboot, and the radar will still work from the internet feed meanwhile.</p></div>
+  </div>
+  <p class="cap" style="margin-top:14px">The example output is shortened; yours shows a lot more text and the exact lines vary. What matters is that it ends with <code>Done.</code> and no red error at the bottom.</p>
+</div></div>
+
+<script>
+{
+  document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', async () => {
+    const text = b.dataset.copy;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+    catch (e) {
+      const pre = b.closest('.term').querySelector('.cmd');
+      const r = document.createRange(); r.selectNodeContents(pre);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      b.textContent = 'Selected: press Ctrl+C';
+    }
+    setTimeout(() => { b.textContent = 'Copy'; }, 2500);
+  }));
+}
+</script>
+</html>
