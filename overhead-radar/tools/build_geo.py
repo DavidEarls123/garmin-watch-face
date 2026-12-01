@@ -1,4 +1,5 @@
-"""Crop/simplify OSM-derived land & lakes GeoJSON to a bbox and write geo.js for the radar.
+"""(Older builder, kept for reference: the map is now built by build_geo_overture.py.)
+Crop/simplify OSM-derived land & lakes GeoJSON to a bbox and write geo.js for the radar.
 
 Usage:
     npm pack @geo-maps/earth-lands-100m @geo-maps/earth-lakes-100m   # then untar both

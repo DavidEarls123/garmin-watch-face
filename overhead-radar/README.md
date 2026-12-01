@@ -3,7 +3,7 @@
 A live radar of the aircraft around you, designed for a round desktop screen. It is centred on Galway by default.
 
 - North-up scope with range rings, compass, a slow sweep and the local airfields (GAL Galway Airport, CRA Craughwell, EINN, EIKN, EICA, EIIM)
-- A smooth outline of the land, coast and lakes from 100 m OpenStreetMap data, with a finer level of detail at 5–20 nm, plus towns and area names (Galway Bay, Lough Corrib, the Burren, Connemara…)
+- A detailed outline of the land, coast and lakes from OpenStreetMap (down to about 10 m when zoomed in), optional major roads, plus towns and area names (Galway Bay, Lough Corrib, the Burren, Connemara…)
 - **Eight looks:** Night Scope, Glass Cockpit, Paper Chart, Green Chart, Phosphor, Amber Tower, Red Devils and Minimal. Pick one from ⚙ settings (the *Look* row), or fine-tune it in the Appearance panel. The radar server saves the choice as a system setting in `settings.json`, so it survives restarts and browser resets and applies to every screen. Choose the starting look with `--theme` (or `setup-pi.sh --theme greenchart`). You can adjust any look: six bundled fonts, aircraft colour schemes, and layout options (clock, info card, labels, rings, compass, map style, sweep, trails, scanlines). The panel docks on the right of wide screens, sits below the radar on phones, and opens from ⚙ → *Appearance…* (or `A`) on the round display. Add `?theme=chart` and similar to the URL to pick a look directly.
 - Each aircraft is drawn as its type (widebody, airliner, regional jet, turboprop, business jet, light aircraft, helicopter), pointed along its track and coloured by height, with a short trail. A height scale sits on the rim; tap it, or ⚙ → *Plane icons and colours…*, for the full key
 - A small gold star marks your house, and **Home** is the first entry in the places list (both come from the `Home` preset near the top of `index.html`). Town, airfield and area names are laid out so they never overlap each other, the clock, the bottom card or the buttons; a name that doesn't fit is left out until you zoom. Aircraft labels may pass over them.
@@ -93,11 +93,22 @@ Choose the **Satellite** look (⚙ → Look), or set **Map → Satellite** in Ap
 
 ## Map
 
-`geo.js` holds the land and lake outlines for Ireland and the surrounding area (longitude −12° to −3°, latitude 50.3° to 56.8°), at two levels of detail: about 60 m for ranges up to 25 nm and 250 m beyond. The outlines are drawn with gentle curves. Fonts in `fonts/` are bundled under the SIL Open Font License, so the display works offline. If you move the centre outside that area, the traffic still works but there's no map underneath.
+`geo.js` holds the land, coast, lakes and major roads, taken from OpenStreetMap via [Overture Maps](https://overturemaps.org) (November 2026 release). It covers longitude −12° to −3° and latitude 50.3° to 56.8°, at four levels of detail:
 
-To build a map for another area, edit the bounds at the top of `tools/build_geo.py` and follow the instructions in that file.
+| Zoom | Detail | Area |
+|---|---|---|
+| up to 12 nm | about 10 m, every inlet and island | west of Ireland (Galway, Mayo, Clare, Shannon) |
+| up to 30 nm | about 30 m | island of Ireland |
+| up to 60 nm | about 80 m | whole map |
+| beyond | about 200 m | whole map |
 
-Map data © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1.0/), via [@geo-maps](https://github.com/simonepri/geo-maps) (100 m resolution).
+If you move the centre somewhere a finer level doesn't cover, the next level down is used. The map is drawn once and reused until you zoom or move, so the detail costs nothing per frame.
+
+**Roads:** ⚙ → *Appearance* → Layout → **Roads**: *Off*, *Motorways*, or *Major roads* (motorways, national primary and national secondary roads; the secondary ones only up to 40 nm).
+
+To rebuild the map, or build one for another area, see the steps at the top of `tools/build_geo_overture.py` (it downloads only the part of the Overture data it needs). Fonts in `fonts/` are bundled under the SIL Open Font License, so the display works offline.
+
+Map data © OpenStreetMap contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1.0/), via Overture Maps.
 
 **Building the physical display:** see [HARDWARE.md](HARDWARE.md) for the parts list, controls, and the 3D-printable cases in `case/`.
 

@@ -531,14 +531,27 @@
     if (!G || !window.Path2D) return;
     var lods = G.lods || [{ maxRange: null, land: G.land, coast: G.coast, lakes: G.lakes }];
     function mid(a, b) { return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
-    function mk(rings, close) {
-      // quadratic curves through segment midpoints soften the outline without moving it noticeably
+    function proj(r, scale) {
+      // coordinates are plain [lon, lat, ...], or whole-number steps of 1/scale degree from the previous point
+      var pts = [], x = 0, y = 0;
+      for (var i = 0; i < r.length; i += 2) {
+        if (scale) { x += r[i]; y += r[i + 1]; pts.push(toXY(y / scale, x / scale)); }
+        else pts.push(toXY(r[i + 1], r[i]));
+      }
+      return pts;
+    }
+    function mk(rings, close, scale) {
       var path = new Path2D();
       rings.forEach(function (r) {
-        var pts = [];
-        for (var i = 0; i < r.length; i += 2) pts.push(toXY(r[i + 1], r[i]));
-        var n = pts.length, j, m;
+        var pts = proj(r, scale), n = pts.length, j, m;
         if (n < 2) return;
+        if (scale) {   // detailed outline: straight lines between the points
+          path.moveTo(pts[0][0], pts[0][1]);
+          for (j = 1; j < n; j++) path.lineTo(pts[j][0], pts[j][1]);
+          if (close) path.closePath();
+          return;
+        }
+        // older coarse outline: quadratic curves through segment midpoints soften it without moving it noticeably
         if (close && n > 2) {
           m = mid(pts[n - 1], pts[0]); path.moveTo(m[0], m[1]);
           for (j = 0; j < n; j++) { m = mid(pts[j], pts[(j + 1) % n]); path.quadraticCurveTo(pts[j][0], pts[j][1], m[0], m[1]); }
@@ -551,10 +564,73 @@
       });
       return path;
     }
-    geoLods = lods.map(function (l) { return { maxRange: l.maxRange, land: mk(l.land, true), coast: mk(l.coast, false), lakes: mk(l.lakes, true) }; });
+    geoLods = lods.map(function (l) { return { maxRange: l.maxRange, region: l.region, land: mk(l.land, true, l.scale), coast: mk(l.coast, false, l.scale), lakes: mk(l.lakes, true, l.scale) }; });
+    function mkLines(rings, scale) {
+      var path = new Path2D();
+      (rings || []).forEach(function (r) {
+        proj(r, scale).forEach(function (q, i) { path[i ? 'lineTo' : 'moveTo'](q[0], q[1]); });
+      });
+      return path;
+    }
+    roadLods = (G.roads || []).map(function (l) { return { maxRange: l.maxRange, m: mkLines(l.m, l.scale), t: mkLines(l.t, l.scale), p: mkLines(l.p, l.scale) }; });
+    geoVersion++;
+  }
+  var roadLods = [], geoVersion = 0;
+  function roadsFor(range) {
+    for (var i = 0; i < roadLods.length; i++) if (roadLods[i].maxRange == null || range <= roadLods[i].maxRange) return roadLods[i];
+    return null;
+  }
+  // The map changes only when the centre, zoom, size or look changes, so it is drawn once into its own canvas.
+  var mapCache = { key: '', canvas: null };
+  function drawMapLayer(g, W, cx, cy, k, range, u, sat) {
+    var gp = (L.map === 'filled' || L.map === 'outline') ? geoFor(range) : null;
+    if (gp) {
+      g.save();
+      g.setTransform(k, 0, 0, -k, cx, cy);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      if (L.map === 'filled') {
+        g.fillStyle = C.land; g.fill(gp.land, 'evenodd');
+        g.fillStyle = C.lake; g.fill(gp.lakes);
+      }
+      g.lineWidth = Math.max(1, u * 0.16) / k;
+      g.strokeStyle = C.coast; g.stroke(gp.coast);
+      g.lineWidth = Math.max(1, u * 0.12) / k;
+      g.strokeStyle = C.lakeEdge; g.stroke(gp.lakes);
+      g.restore();
+    }
+    var rd = L.roads !== 'off' && L.map !== 'off' ? roadsFor(range) : null;
+    if (rd) {
+      var light = !!TH.light, base = C.road || (sat ? 'rgba(255,235,190,0.85)' : light ? 'rgba(120,80,40,0.55)' : withAlpha(C.textMute, 0.55));
+      g.save();
+      g.setTransform(k, 0, 0, -k, cx, cy);
+      g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = base;
+      if (L.roads === 'major' && range <= 40) { g.globalAlpha = 0.6; g.lineWidth = Math.max(0.8, u * 0.12) / k; g.stroke(rd.p); }
+      if (L.roads === 'major') { g.globalAlpha = 0.85; g.lineWidth = Math.max(1, u * 0.18) / k; g.stroke(rd.t); }
+      g.globalAlpha = 1; g.lineWidth = Math.max(1.2, u * 0.28) / k; g.stroke(rd.m);
+      g.restore();
+    }
+    return gp;
+  }
+  function mapLayer(W, cx, cy, k, range, u, sat) {
+    var key = [W, range, CFG.lat, CFG.lon, themeState.preset, JSON.stringify(themeState.l), L.map, L.roads, geoVersion].join('|');
+    if (mapCache.key !== key || !mapCache.canvas) {
+      var c = mapCache.canvas || document.createElement('canvas');
+      if (c.width !== W) { c.width = W; c.height = W; }
+      var g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W);
+      mapCache.gp = drawMapLayer(g, W, cx, cy, k, range, u, sat);
+      mapCache.canvas = c; mapCache.key = key;
+    }
+    return mapCache;
   }
   function geoFor(range) {
-    for (var i = 0; i < geoLods.length; i++) if (geoLods[i].maxRange == null || range <= geoLods[i].maxRange) return geoLods[i];
+    // the most detailed level that suits this zoom and covers the whole view
+    var dLat = range / 60, dLon = range / 60 / Math.cos(CFG.lat * D2R);
+    for (var i = 0; i < geoLods.length; i++) {
+      var g = geoLods[i], r = g.region;
+      if (g.maxRange != null && range > g.maxRange) continue;
+      if (r && !(CFG.lon - dLon >= r[0] && CFG.lat - dLat >= r[1] && CFG.lon + dLon <= r[2] && CFG.lat + dLat <= r[3])) continue;
+      return g;
+    }
     return null;
   }
 
@@ -698,7 +774,8 @@
     labels:  [['full', 'Full'], ['callsign', 'Callsign'], ['off', 'Off']],
     rings:   [['rings', 'Rings'], ['ticks', 'Ticks'], ['off', 'Off']],
     compass: [['letters', 'N E S W'], ['hsi', 'Headings'], ['off', 'Off']],
-    map:     [['filled', 'Filled'], ['outline', 'Outline'], ['satellite', 'Satellite'], ['off', 'Off']]
+    map:     [['filled', 'Filled'], ['outline', 'Outline'], ['satellite', 'Satellite'], ['off', 'Off']],
+    roads:   [['off', 'Off'], ['motorways', 'Motorways'], ['major', 'Major roads']]
   };
   var THEME_KEY = 'overhead-radar-theme';
   var themeState = { preset: 'scope', font: null, alt: null, l: {} };
@@ -720,6 +797,7 @@
     TH = base; C = base.c;
     var bl = base.l;
     L = {}; Object.keys(bl).forEach(function (k) { L[k] = themeState.l[k] != null ? themeState.l[k] : bl[k]; });
+    L.roads = themeState.l.roads || bl.roads || 'off';
     F = FONTS[themeState.font || base.font] || FONTS.mono;
     PAL = ALT_PALETTES[themeState.alt || base.alt] || ALT_PALETTES.spectrum;
     ALT_STOPS = PAL.stops;
@@ -963,22 +1041,9 @@
     var sat = L.map === 'satellite';
     if (sat) drawSatellite(cx, cy, k, range, W);
 
-    // land, coast and lakes (finer outlines when zoomed in)
-    var gp = (L.map === 'filled' || L.map === 'outline') ? geoFor(range) : null;
-    if (gp) {
-      ctx.save();
-      ctx.setTransform(k, 0, 0, -k, cx, cy);
-      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      if (L.map === 'filled') {
-        ctx.fillStyle = C.land; ctx.fill(gp.land, 'evenodd');
-        ctx.fillStyle = C.lake; ctx.fill(gp.lakes);
-      }
-      ctx.lineWidth = Math.max(1, u * 0.16) / k;
-      ctx.strokeStyle = C.coast; ctx.stroke(gp.coast);
-      ctx.lineWidth = Math.max(1, u * 0.12) / k;
-      ctx.strokeStyle = C.lakeEdge; ctx.stroke(gp.lakes);
-      ctx.restore();
-    }
+    // land, coast, lakes and roads (finer outlines when zoomed in), cached between frames
+    var ml = mapLayer(W, cx, cy, k, range, u, sat), gp = ml.gp;
+    ctx.drawImage(ml.canvas, 0, 0);
 
     // sweep
     if (L.sweep && C.sweep && !reduceMotion && ctx.createConicGradient) {
@@ -1501,7 +1566,7 @@
     });
     s3.appendChild(seg3);
 
-    var s4 = sec('Layout'), names = { clock: 'Clock', card: 'Info', labels: 'Labels', rings: 'Rings', compass: 'Compass', map: 'Map' };
+    var s4 = sec('Layout'), names = { clock: 'Clock', card: 'Info', labels: 'Labels', rings: 'Rings', compass: 'Compass', map: 'Map', roads: 'Roads' };
     Object.keys(LAYOUT_OPTIONS).forEach(function (key) {
       var row = el('div', { class: 'st-row' }), seg = el('div', { class: 'st-seg' });
       row.appendChild(el('span', {}, names[key]));
