@@ -42,7 +42,7 @@
   .sp-face .sp-kb button { border-radius: 6px; padding: 5px 0; font-size: .85em; }
   .sp-face .sp-kb .k6 { grid-column: span 6; }
   .sp-face .sp-kb .k4 { grid-column: span 4; }
-  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
+  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin; margin-top: 9vmin;
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
   .sp-face .sp-list::-webkit-scrollbar { display: none; }
   .sp-face .fine { text-align: center; padding: 0 4vmin; }
@@ -2260,7 +2260,7 @@
   });
 
   // controls sit just inside the scope edge: zoom at 4 and 8 o'clock, places and settings either side of the nearest card
-  var CONTROLS = [['zoom-out', 248, 0.84], ['zoom-in', 112, 0.84], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 298, 0.93]];
+  var CONTROLS = [['zoom-out', 248, 0.84], ['zoom-in', 112, 0.84], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 300, 0.84]];
   function placeControls() {
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
