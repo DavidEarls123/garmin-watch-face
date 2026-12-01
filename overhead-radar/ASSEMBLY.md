@@ -29,7 +29,7 @@ Use PETG or PLA, 0.2 mm layers, 3 walls, 15–20 % infill, **no supports**. Prin
 Steps 1–3 test everything on the bench first.
 
 1. **Prepare the microSD card.** In Raspberry Pi Imager choose *Raspberry Pi 5* → *Raspberry Pi OS (64-bit)*, the version with the desktop. In the settings, set a username and password and your Wi-Fi, and enable SSH. Write the card and put it in the Pi.
-2. **Fit the Active Cooler and bench test the screen.**
+2. **Fit the Active Cooler and bench test the screen.** There's a numbered wiring diagram in `docs/bench-wiring.html`.
    - Peel the film off the thermal pads, click the two spring pins into the Pi, and plug the fan lead into **FAN**.
    - Connect the micro-HDMI cable to **HDMI 0** (next to the USB-C power socket), and the screen's USB cable to a Pi USB port. That cable carries touch and powers the screen.
    - Power up and check the picture and touch.
