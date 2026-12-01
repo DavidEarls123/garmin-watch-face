@@ -20,6 +20,7 @@ Only the Python standard library is used.
 import argparse
 import concurrent.futures
 import functools
+import gzip
 import json
 import re
 import threading
@@ -30,6 +31,34 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+# Where a flight has been: the trace files the community ADS-B maps (tar1090 "globe" sites) publish per aircraft.
+TRACE_URLS = [
+    "https://globe.adsb.lol/data/traces/{last2}/trace_full_{hex}.json",
+    "https://globe.airplanes.live/data/traces/{last2}/trace_full_{hex}.json",
+]
+# Satellite imagery: Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0, personal use), Web Mercator tiles.
+TILE_URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+
+
+def parse_trace(raw, max_gap=3 * 3600):
+    """tar1090 trace_full JSON -> [[lat, lon, time_ms], ...] for the current flight only.
+
+    Each trace point is [seconds after "timestamp", lat, lon, altitude or "ground", ...]. The flight starts
+    after the last time the aircraft was on the ground or after the last gap longer than max_gap seconds.
+    """
+    base = float(raw.get("timestamp") or 0)
+    pts = []
+    for row in raw.get("trace") or []:
+        if not isinstance(row, list) or len(row) < 4 or row[1] is None or row[2] is None:
+            continue
+        t = base + float(row[0])
+        if row[3] == "ground" or (pts and t - pts[-1][2] / 1000 > max_gap):
+            pts = []          # a new flight starts after this
+            if row[3] == "ground":
+                continue
+        pts.append([round(float(row[1]), 4), round(float(row[2]), 4), int(t * 1000)])
+    return pts
 USER_AGENT = "overhead-radar/1.0 (+desktop display)"
 
 SOURCES = {
@@ -283,6 +312,29 @@ class Lookup:
             result["route"] = self.route(cs)
         return result
 
+    def trace(self, hex_):
+        def fetch():
+            last_err = None
+            for tmpl in TRACE_URLS:
+                url = tmpl.format(hex=hex_, last2=hex_[-2:])
+                host = url.split("/")[2]
+                req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                                           "Referer": f"https://{host}/"})
+                try:
+                    with urllib.request.urlopen(req, timeout=8) as r:
+                        body = r.read()
+                    if body[:2] == b"\x1f\x8b":
+                        body = gzip.decompress(body)
+                    pts = parse_trace(json.loads(body))
+                    if pts:
+                        return pts
+                except Exception as e:  # try the next source
+                    last_err = e
+            if last_err:
+                raise last_err
+            return []
+        return self._cached(("trace", hex_), fetch, ttl=600)
+
     def info(self, hex_, callsign):
         f_ac = self.pool.submit(self.aircraft, hex_)
         f_rt = self.pool.submit(self.route, callsign)
@@ -354,7 +406,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         # always fetch the newest page, map and fonts after an update instead of an old browser copy
-        if not self.path.startswith("/api/"):
+        if self.path.startswith("/api/tile/"):
+            self.send_header("Cache-Control", "max-age=2592000")
+        elif not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
@@ -370,6 +424,38 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def send_tile(self, z, x, y):
+        """Satellite tile, downloaded once and kept in the tile cache."""
+        if not (3 <= z <= 15 and x < 2 ** z and y < 2 ** z):
+            self.send_error(404)
+            return
+        cache = Path(self.args.tile_cache) / str(z) / str(x) / f"{y}.jpg"
+        if not cache.exists():
+            if self.args.no_lookups:
+                self.send_error(404)
+                return
+            req = urllib.request.Request(TILE_URL.format(z=z, x=x, y=y), headers={"User-Agent": USER_AGENT})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    data = r.read()
+                if data[:2] != b"\xff\xd8":
+                    raise ValueError("not a JPEG")
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                tmp = cache.with_suffix(".tmp")
+                tmp.write_bytes(data)
+                tmp.replace(cache)
+            except Exception as e:
+                self.log_error("tile %s/%s/%s failed: %s", z, x, y, e)
+                self.send_error(502)
+                return
+        data = cache.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Radar-Cache", "1")
+        self.end_headers()
+        self.wfile.write(data)
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
@@ -417,6 +503,16 @@ class Handler(SimpleHTTPRequestHandler):
             if self.args.no_lookups:
                 return self.send_json({"hex": hex_, "callsign": callsign, "aircraft": None, "route": None, "photo": None})
             return self.send_json(self.lookup.info(hex_.lstrip("~"), callsign))
+        if path == "/api/trace":
+            hex_ = (urllib.parse.parse_qs(query).get("hex", [""])[0]).strip().lower().lstrip("~")
+            if not re.fullmatch(r"[0-9a-f]{6}", hex_):
+                return self.send_json({"error": "hex must be the aircraft's 24-bit ICAO address"}, 400)
+            if self.args.no_lookups:
+                return self.send_json({"hex": hex_, "points": []})
+            return self.send_json({"hex": hex_, "points": self.lookup.trace(hex_) or []})
+        m = re.fullmatch(r"/api/tile/(\d{1,2})/(\d{1,6})/(\d{1,6})", path)
+        if m:
+            return self.send_tile(*(int(v) for v in m.groups()))
         if path == "/api/track":
             q = urllib.parse.parse_qs(query).get("flight", [""])[0]
             if not re.fullmatch(r"[A-Za-z0-9 ]{3,10}", q or ""):
@@ -452,6 +548,8 @@ def main():
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--theme", default="", help="look used until one is chosen on screen, e.g. scope, glass, chart, greenchart, phosphor, amber, devils, minimal")
     ap.add_argument("--settings", default=str(HERE / "settings.json"), help="where looks chosen on screen are saved")
+    ap.add_argument("--tile-cache", default=str(Path.home() / ".cache" / "overhead-radar" / "tiles"),
+                    help="where downloaded satellite map tiles are kept")
     ap.add_argument("--no-lookups", action="store_true", help="don't look up routes, owners or photos for tapped aircraft")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()

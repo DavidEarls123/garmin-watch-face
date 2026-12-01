@@ -69,6 +69,10 @@ The choice is saved on that screen and survives restarts. **Reset** goes back to
 
 With an online source, the server fetches traffic around whichever centre the screen asks for. With your own receiver, the centre only moves the view; the receiver still hears what it hears.
 
+## Satellite map
+
+Choose the **Satellite** look (⚙ → Look), or set **Map → Satellite** in Appearance for any look. Imagery is **Sentinel-2 cloudless by EOX** (CC BY-NC-SA 4.0, fine for personal use), downloaded once per map piece through the radar server and kept in `~/.cache/overhead-radar/tiles` (change with `--tile-cache`). With no internet the cached area still shows.
+
 ## Map
 
 `geo.js` holds the land and lake outlines for Ireland and the surrounding area (longitude −12° to −3°, latitude 50.3° to 56.8°), at two levels of detail: about 60 m for ranges up to 25 nm and 250 m beyond. The outlines are drawn with gentle curves. Fonts in `fonts/` are bundled under the SIL Open Font License, so the display works offline. If you move the centre outside that area, the traffic still works but there's no map underneath.
