@@ -69,6 +69,10 @@ The choice is saved on that screen and survives restarts. **Reset** goes back to
 
 With an online source, the server fetches traffic around whichever centre the screen asks for. With your own receiver, the centre only moves the view; the receiver still hears what it hears.
 
+## Aviation weather face
+
+⚙ → **Show → Aviation weather** swaps the radar for a weather instrument: live METARs (aviationweather.gov) for Shannon, Knock, Dublin or Cork (or the nearest), flight category as the rim colour, wind arrow over the runway most into wind with crosswind/headwind, visibility, cloud, temperature, QNH, and sunset and the start of night (end of civil twilight) at the centre point. Tap it for the full reports. Runway headings are approximate; always use official sources for flight planning.
+
 ## Satellite map
 
 Choose the **Satellite** look (⚙ → Look), or set **Map → Satellite** in Appearance for any look. Imagery is **Sentinel-2 cloudless by EOX** (CC BY-NC-SA 4.0, fine for personal use), downloaded once per map piece through the radar server and kept in `~/.cache/overhead-radar/tiles` (change with `--tile-cache`). With no internet the cached area still shows.

@@ -91,6 +91,22 @@
   .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .err { color: #ff8a8a; font-size: .85em; min-height: 1.2em; margin: -4px 0; }
   .fine { color: #4b6675; font-size: .75em; margin: 0; }
+  .s-head { display: flex; justify-content: space-between; align-items: center; }
+  .s-head h2 { font-size: 1.15em; letter-spacing: .02em; text-transform: none; color: #fff; }
+  .sheet .s-close { border-radius: 50%; width: 2.2em; height: 2.2em; padding: 0; font-size: 1.1em; line-height: 1; }
+  .s-sec { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #22313a; }
+  .s-sec h3 { margin: 0; font: 600 .75em/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8aa0ab; }
+  .s-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #2c5568; border-radius: 10px; overflow: hidden; }
+  .sheet .s-seg button { border: 0; border-radius: 0; padding: 8px 6px; background: transparent; }
+  .sheet .s-seg button[aria-pressed="true"] { background: #2f7a8a; color: #fff; }
+  .s-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sheet .s-two button { border-radius: 10px; }
+  .s-menu { display: grid; gap: 6px; }
+  .sheet .s-menu button { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-radius: 10px; padding: 9px 12px; text-align: left; }
+  .s-menu span { display: grid; gap: 1px; }
+  .s-menu small { color: #8aa0ab; font-size: .8em; }
+  .s-menu i { font-style: normal; color: #8aa0ab; font-size: 1.3em; }
+  .sheet .chips button[aria-pressed="true"] { border-color: #ffb547; color: #ffb547; }
   .ctl { position: absolute; width: 13vmin; height: 13vmin; max-width: 64px; max-height: 64px; min-width: 40px; min-height: 40px;
          transform: translate(-50%, -50%); border-radius: 50%; border: 1px solid var(--ctl-border, #2c5568); background: var(--ctl-bg, rgba(3,9,13,.72));
          color: var(--ctl-fg, #a9c4d2); font: 600 clamp(16px, 5vmin, 26px)/1 ui-monospace, 'DejaVu Sans Mono', monospace; display: grid;
@@ -147,31 +163,47 @@
 <button class="ctl" id="gear" type="button" aria-label="Settings" title="Settings (S)">⚙</button>
 <div class="panel" id="panel" hidden>
   <form class="sheet" id="sheet" novalidate>
-    <h2>Look</h2>
-    <div class="chips" id="look-chips"></div>
-    <h2>Centre point</h2>
-    <div class="chips" id="presets"></div>
-    <label for="c-name">Name<input id="c-name" maxlength="16" autocomplete="off"></label>
-    <div class="row">
-      <label for="c-lat">Latitude<input id="c-lat" inputmode="decimal" autocomplete="off" placeholder="53.2707"></label>
-      <label for="c-lon">Longitude<input id="c-lon" inputmode="decimal" autocomplete="off" placeholder="-9.0568"></label>
-    </div>
-    <div class="err" id="c-err" role="alert"></div>
-    <div class="chips">
-      <button type="button" id="c-pick">Pick on the map</button>
-      <button type="button" id="c-here">Use my location</button>
-      <button type="button" id="c-appearance">Appearance…</button>
-      <button type="button" id="c-screen">Screen position…</button>
-      <button type="button" id="c-key">Plane icons and colours…</button>
-      <button type="button" id="c-track">Track a flight…</button>
-    </div>
-    <label class="check" for="c-keep"><input type="checkbox" id="c-keep" checked> Add to my places list</label>
-    <div class="actions">
-      <button type="button" id="c-reset">Reset</button>
-      <button type="button" id="c-cancel">Cancel</button>
-      <button type="submit" class="primary">Save</button>
-    </div>
-    <p class="fine">Tip: paste “53.27, -9.05” straight into Latitude. Tap a plane to see its details. Map data © OpenStreetMap contributors (ODbL).</p>
+    <div class="s-head"><h2>Settings</h2><button type="button" class="s-close" id="c-cancel" aria-label="Close settings">×</button></div>
+
+    <section class="s-sec">
+      <h3>Show</h3>
+      <div class="s-seg" id="display-seg">
+        <button type="button" data-display="radar">Radar</button>
+        <button type="button" data-display="weather">Aviation weather</button>
+      </div>
+      <div class="chips" id="wx-stations" hidden></div>
+    </section>
+
+    <section class="s-sec">
+      <h3>Centre point</h3>
+      <div class="chips" id="presets"></div>
+      <label for="c-name">Name<input id="c-name" maxlength="16" autocomplete="off"></label>
+      <div class="row">
+        <label for="c-lat">Latitude<input id="c-lat" inputmode="decimal" autocomplete="off" placeholder="53.2707"></label>
+        <label for="c-lon">Longitude<input id="c-lon" inputmode="decimal" autocomplete="off" placeholder="-9.0568"></label>
+      </div>
+      <div class="s-two">
+        <button type="button" id="c-pick">Pick on the map</button>
+        <button type="button" id="c-here">Use my location</button>
+      </div>
+      <label class="check" for="c-keep"><input type="checkbox" id="c-keep" checked> Add to my places list</label>
+      <div class="err" id="c-err" role="alert"></div>
+      <div class="actions">
+        <button type="button" id="c-reset">Reset</button>
+        <button type="submit" class="primary">Save centre</button>
+      </div>
+    </section>
+
+    <section class="s-sec">
+      <h3>More</h3>
+      <div class="s-menu">
+        <button type="button" id="c-track"><span>Track a flight<small>Follow a flight by its number</small></span><i>›</i></button>
+        <button type="button" id="c-appearance"><span>Appearance<small>Look, font, colours and layout</small></span><i>›</i></button>
+        <button type="button" id="c-key"><span>Plane icons and colours<small>What the icons and colours mean</small></span><i>›</i></button>
+        <button type="button" id="c-screen"><span>Screen position<small>Centre the picture on the glass</small></span><i>›</i></button>
+      </div>
+    </section>
+    <p class="fine">Tip: paste “53.27, -9.05” straight into Latitude. Map data © OpenStreetMap contributors (ODbL).</p>
   </form>
 </div>
 <div class="panel" id="places" hidden>
@@ -646,7 +678,6 @@
       }
     }
     if (typeof renderStudio === 'function') renderStudio();
-    if (typeof renderLookChips === 'function') renderLookChips();
   }
   // ---------- screen position (lines the picture up with the round glass) ----------
   var CAL_KEY = 'overhead-radar-screen', cal = { x: 0, y: 0, s: 1 }, calibrating = false;
@@ -847,6 +878,13 @@
   function frame() {
     var now = Date.now();
     var W = S * dpr, cx = W / 2, cy = W / 2, R = W / 2 * 0.94;
+    if (display.mode === 'weather') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, W);
+      hitTargets = []; trackCardRect = null; legendArc = null;
+      drawWeather(W, cx, cy, R, W / 100, now);
+      requestAnimationFrame(frame);
+      return;
+    }
     var range = CFG.ranges[CFG.rangeIdx], k = R / range;
     var u = W / 100; // 1% of screen
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1202,6 +1240,7 @@
   }
   var picking = false, hitTargets = [], selectedHex = null, nearestHex = null, trackCardRect = null, track = null, legendArc = null;
   canvas.addEventListener('click', function (e) {
+    if (!picking && display.mode === 'weather') { openWxPanel(); return; }
     if (!picking) {
       // tap a plane to open its details
       var rc = canvas.getBoundingClientRect(), ks = S / rc.width, tx = (e.clientX - rc.left) * ks, ty = (e.clientY - rc.top) * ks, best = null, bestD = Math.max(22, S * 0.06);
@@ -1247,8 +1286,8 @@
   function fill(c) { fName.value = c.name || ''; fLat.value = (+c.lat).toFixed(4); fLon.value = (+c.lon).toFixed(4); fErr.textContent = ''; }
   function openSettings(c) {
     fill(c || { name: CFG.name.charAt(0) + CFG.name.slice(1).toLowerCase(), lat: CFG.lat, lon: CFG.lon });
+    renderDisplayControls();
     panel.hidden = false;
-    fLat.focus();
   }
   function closeSettings() { panel.hidden = true; }
   PRESETS.forEach(function (p) {
@@ -1383,18 +1422,6 @@
     foot.appendChild(reset); studioBody.appendChild(foot);
   }
   function openStudio() { renderStudio(); studio.hidden = false; }
-  function renderLookChips() {
-    var box = document.getElementById('look-chips');
-    if (!box) return;
-    box.innerHTML = '';
-    Object.keys(THEMES).forEach(function (id) {
-      var b = el('button', { type: 'button', 'aria-pressed': String(themeState.preset === id) }, THEMES[id].name);
-      if (themeState.preset === id) b.style.borderColor = '#ffb547';
-      b.addEventListener('click', function () { setTheme(function () { themeState = { preset: id, font: null, alt: null, l: {} }; }); });
-      box.appendChild(b);
-    });
-  }
-  renderLookChips();
   function closeStudio() { if (studioMode() === 'none') studio.hidden = true; }
   document.getElementById('studio-close').addEventListener('click', closeStudio);
   studio.addEventListener('click', function (e) { if (e.target === studio) closeStudio(); });
@@ -1426,6 +1453,166 @@
   document.getElementById('c-key').addEventListener('click', function () { closeSettings(); openKey(); });
   document.getElementById('key-close').addEventListener('click', function () { keyPanel.hidden = true; });
   keyPanel.addEventListener('click', function (e) { if (e.target === keyPanel) keyPanel.hidden = true; });
+
+  // ---------- what the screen shows: radar or aviation weather ----------
+  var DISPLAY_KEY = 'overhead-radar-display', display = { mode: 'radar', station: 'auto' };
+  try { var d0 = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null'); if (d0 && (d0.mode === 'radar' || d0.mode === 'weather')) display = { mode: d0.mode, station: d0.station || 'auto' }; } catch (e) { /* ignore */ }
+  var WX_STATIONS = { EINN: { name: 'Shannon', lat: 52.702, lon: -8.925, rwys: [[60, '06'], [240, '24']] },
+                      EIKN: { name: 'Ireland West Knock', lat: 53.910, lon: -8.818, rwys: [[80, '08'], [260, '26']] },
+                      EIDW: { name: 'Dublin', lat: 53.421, lon: -6.270, rwys: [[100, '10R'], [280, '28L'], [160, '16'], [340, '34']] },
+                      EICK: { name: 'Cork', lat: 51.841, lon: -8.491, rwys: [[160, '16'], [340, '34']] } };
+  var wx = { metars: [], at: 0, sample: false, timer: null };
+  function saveDisplay() {
+    try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(display)); } catch (e) { /* ignore */ }
+    if (live) fetch('api/display', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(display) }).catch(function () { /* kept locally */ });
+  }
+  function setDisplay(mode, station) {
+    display.mode = mode; if (station) display.station = station;
+    saveDisplay(); renderDisplayControls(); placeControls();
+    if (mode === 'weather') loadWeather();
+  }
+  function renderDisplayControls() {
+    document.querySelectorAll('#display-seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-display') === display.mode)); });
+    var box = document.getElementById('wx-stations');
+    box.hidden = display.mode !== 'weather';
+    box.innerHTML = '';
+    [['auto', 'Nearest']].concat(Object.keys(WX_STATIONS).map(function (k) { return [k, k + ' ' + WX_STATIONS[k].name.split(' ')[0]]; })).forEach(function (o) {
+      var b = el('button', { type: 'button', 'aria-pressed': String(display.station === o[0]) }, o[1]);
+      b.addEventListener('click', function () { setDisplay('weather', o[0]); });
+      box.appendChild(b);
+    });
+  }
+  document.querySelectorAll('#display-seg button').forEach(function (b) { b.addEventListener('click', function () { setDisplay(b.getAttribute('data-display')); }); });
+
+  // Sample observations, used only when there's no radar server (the online demo).
+  var SAMPLE_METARS = [
+    { icao: 'EINN', name: 'Shannon', wind_dir: 240, wind_kt: 14, gust_kt: 24, vis_m: 9999, clouds: [{ cover: 'FEW', base: 2500 }, { cover: 'BKN', base: 4200 }], ceiling_ft: 4200, temp: 9, dew: 5, qnh: 1012, wx: '', cat: 'VFR', raw: 'EINN 011130Z 24014G24KT 9999 FEW025 BKN042 09/05 Q1012 NOSIG' },
+    { icao: 'EIKN', name: 'Ireland West Knock', wind_dir: 250, wind_kt: 18, gust_kt: 28, vis_m: 6000, clouds: [{ cover: 'SCT', base: 1200 }, { cover: 'BKN', base: 2200 }], ceiling_ft: 2200, temp: 7, dew: 5, qnh: 1011, wx: '-RA', cat: 'MVFR', raw: 'EIKN 011130Z 25018G28KT 6000 -RA SCT012 BKN022 07/05 Q1011' },
+    { icao: 'EIDW', name: 'Dublin', wind_dir: 260, wind_kt: 11, gust_kt: null, vis_m: 9999, clouds: [{ cover: 'SCT', base: 3500 }], ceiling_ft: null, temp: 10, dew: 4, qnh: 1013, wx: '', cat: 'VFR', raw: 'EIDW 011130Z 26011KT 9999 SCT035 10/04 Q1013 NOSIG' },
+    { icao: 'EICK', name: 'Cork', wind_dir: 230, wind_kt: 16, gust_kt: 26, vis_m: 8000, clouds: [{ cover: 'BKN', base: 1600 }], ceiling_ft: 1600, temp: 10, dew: 7, qnh: 1010, wx: '', cat: 'MVFR', raw: 'EICK 011130Z 23016G26KT 8000 BKN016 10/07 Q1010' }
+  ];
+  function loadWeather() {
+    clearTimeout(wx.timer);
+    var done = function () { wx.timer = setTimeout(loadWeather, 5 * 60000); };
+    if (!live) { wx.metars = SAMPLE_METARS.map(function (m) { return Object.assign({ time: Date.now() - 18 * 60000 }, m); }); wx.at = Date.now(); wx.sample = true; done(); return; }
+    fetchJSON('api/metar?ids=' + Object.keys(WX_STATIONS).join(',')).then(function (j) {
+      if (j.metars && j.metars.length) { wx.metars = j.metars; wx.at = Date.now(); wx.sample = false; }
+    }).catch(function () { /* keep the last reports */ }).then(done);
+  }
+  function wxStation() {
+    if (display.station !== 'auto') return wx.metars.filter(function (m) { return m.icao === display.station; })[0] || null;
+    var best = null, bd = 1e9;
+    wx.metars.forEach(function (m) { var st = WX_STATIONS[m.icao]; if (!st) return; var d = haversineNm([CFG.lat, CFG.lon], [st.lat, st.lon]); if (d < bd) { bd = d; best = m; } });
+    return best;
+  }
+  // Sunrise/sunset style times for the centre point (zenith 90.833 = sunset, 96 = end of civil twilight).
+  function sunTime(date, zenith, rising) {
+    var lat = CFG.lat, lon = CFG.lon, R2D = 180 / Math.PI;
+    var start = Date.UTC(date.getUTCFullYear(), 0, 0), N = Math.floor((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - start) / 86400000);
+    var lngHour = lon / 15, t = N + ((rising ? 6 : 18) - lngHour) / 24, M = 0.9856 * t - 3.289;
+    var L = (M + 1.916 * Math.sin(M * D2R) + 0.020 * Math.sin(2 * M * D2R) + 282.634 + 360) % 360;
+    var RA = (Math.atan(0.91764 * Math.tan(L * D2R)) * R2D + 360) % 360;
+    RA = (RA + Math.floor(L / 90) * 90 - Math.floor(RA / 90) * 90) / 15;
+    var sinDec = 0.39782 * Math.sin(L * D2R), cosDec = Math.cos(Math.asin(sinDec));
+    var cosH = (Math.cos(zenith * D2R) - sinDec * Math.sin(lat * D2R)) / (cosDec * Math.cos(lat * D2R));
+    if (cosH > 1 || cosH < -1) return null;
+    var H = (rising ? 360 - Math.acos(cosH) * R2D : Math.acos(cosH) * R2D) / 15;
+    var UT = ((H + RA - 0.06571 * t - 6.622 - lngHour) % 24 + 24) % 24;
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + UT * 3600000;
+  }
+  var CAT_COL = { VFR: '#2fbf71', MVFR: '#3b82f6', IFR: '#ef4444', LIFR: '#d946ef' };
+  var wxHit = false;
+  function drawWeather(W, cx, cy, R, u, now) {
+    var m = wxStation(), rad = function (a) { return (a - 90) * D2R; };
+    var bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    bg.addColorStop(0, C.bg0); bg.addColorStop(1, C.bg1);
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, W / 2, 0, Math.PI * 2); ctx.fill();
+    var cat = m ? m.cat : null, catCol = CAT_COL[cat] || C.faint;
+    // flight category ring
+    ctx.strokeStyle = catCol; ctx.lineWidth = u * 2.2; ctx.beginPath(); ctx.arc(cx, cy, R + u * 1.4, 0, Math.PI * 2); ctx.stroke();
+    // compass card
+    for (var a = 0; a < 360; a += 10) {
+      var t = rad(a), len = a % 30 ? u * 1.2 : u * 2.4;
+      ctx.strokeStyle = a % 90 ? C.tick : C.tickMajor; ctx.lineWidth = Math.max(1, u * (a % 30 ? 0.2 : 0.35));
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(t) * (R - len), cy + Math.sin(t) * (R - len)); ctx.lineTo(cx + Math.cos(t) * R, cy + Math.sin(t) * R); ctx.stroke();
+    }
+    ctx.fillStyle = C.compass; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    [['N', 0], ['3', 30], ['6', 60], ['E', 90], ['12', 120], ['15', 150], ['S', 180], ['21', 210], ['24', 240], ['W', 270], ['30', 300], ['33', 330]].forEach(function (c) {
+      var t = rad(c[1]), big = c[1] % 90 === 0; ctx.font = fnt(u * (big ? 2.6 : 2), big);
+      ctx.fillText(c[0], cx + Math.cos(t) * (R - u * 4.6), cy + Math.sin(t) * (R - u * 4.6));
+    });
+    if (!m) {
+      ctx.fillStyle = C.textMute; ctx.font = fnt(u * 2.6, true);
+      ctx.fillText(wx.at ? 'No report for this station' : 'Fetching weather…', cx, cy);
+      return;
+    }
+    var st = WX_STATIONS[m.icao] || { name: m.name, rwys: [] };
+    // runway, the end most into wind
+    var best = null;
+    st.rwys.forEach(function (r) {
+      var trueHdg = (r[0] - 4 + 360) % 360, diff = typeof m.wind_dir === 'number' ? Math.abs(((m.wind_dir - trueHdg + 540) % 360) - 180) : 0;
+      if (!best || diff < best.diff) best = { hdg: trueHdg, id: r[1], diff: diff };
+    });
+    if (best) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(best.hdg * D2R);
+      var rl = R * 0.62, rw = R * 0.075;
+      ctx.fillStyle = TH.light ? '#6b7280' : '#2b3038'; ctx.fillRect(-rw / 2, -rl / 2, rw, rl);
+      ctx.strokeStyle = TH.light ? '#ffffff' : '#c9d1d9'; ctx.lineWidth = Math.max(1, u * 0.25); ctx.setLineDash([u * 1.2, u * 1]);
+      ctx.beginPath(); ctx.moveTo(0, -rl / 2 + u * 3); ctx.lineTo(0, rl / 2 - u * 3); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff'; ctx.font = fnt(u * 2.1, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(best.id, 0, rl / 2 - u * 1.6);
+      ctx.restore();
+    }
+    // wind arrow: from the direction the wind comes from, towards the centre
+    if (typeof m.wind_dir === 'number' && m.wind_kt > 0) {
+      var tw = rad(m.wind_dir), r0 = R * 0.84, r1 = R * 0.36;
+      var ax = cx + Math.cos(tw) * r0, ay = cy + Math.sin(tw) * r0, bx = cx + Math.cos(tw) * r1, by = cy + Math.sin(tw) * r1;
+      ctx.strokeStyle = C.warn; ctx.fillStyle = C.warn; ctx.lineWidth = u * 1.1; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      var hx = Math.cos(tw), hy = Math.sin(tw), px2 = -hy, py2 = hx;
+      ctx.beginPath(); ctx.moveTo(bx - hx * u * 0.5, by - hy * u * 0.5); ctx.lineTo(bx + hx * u * 3.2 + px2 * u * 2, by + hy * u * 3.2 + py2 * u * 2); ctx.lineTo(bx + hx * u * 3.2 - px2 * u * 2, by + hy * u * 3.2 - py2 * u * 2); ctx.closePath(); ctx.fill();
+    }
+    // text
+    var windTxt = m.wind_dir === 'VRB' ? 'VRB ' + Math.round(m.wind_kt || 0) + ' kt' : (!m.wind_kt ? 'CALM' : String(m.wind_dir).padStart(3, '0') + '° ' + Math.round(m.wind_kt) + (m.gust_kt ? 'G' + Math.round(m.gust_kt) : '') + ' kt');
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = C.textMute; ctx.font = fnt(u * 2.1, false);
+    ctx.fillText(m.icao + ' · ' + (st.name || m.name || '').toUpperCase(), cx, cy - R * 0.6);
+    ctx.fillStyle = catCol; ctx.font = fnt(u * 6.4, true); ctx.fillText(cat, cx, cy - R * 0.43);
+    ctx.fillStyle = C.text; ctx.font = fnt(u * 3.6, true); ctx.fillText(windTxt, cx, cy + R * 0.36);
+    var lines = [];
+    var vis = m.vis_m == null ? '—' : m.vis_m >= 9999 ? '10 km+' : m.vis_m >= 5000 ? Math.round(m.vis_m / 1000) + ' km' : m.vis_m + ' m';
+    var cloud = m.clouds.length ? m.clouds.slice(0, 2).map(function (c) { return c.cover + (c.base != null ? String(Math.round(c.base / 100)).padStart(3, '0') : ''); }).join(' ') : 'No cloud';
+    lines.push('VIS ' + vis + (m.wx ? ' ' + m.wx : '') + '  ·  ' + cloud);
+    lines.push((m.temp != null ? Math.round(m.temp) + '°/' + Math.round(m.dew) + '°' : '') + '  ·  QNH ' + (m.qnh || '—'));
+    if (best && typeof m.wind_dir === 'number' && m.wind_kt) {
+      var ang = ((m.wind_dir - best.hdg + 540) % 360 - 180) * D2R, xw = Math.abs(m.wind_kt * Math.sin(ang)), hw = m.wind_kt * Math.cos(ang);
+      lines.push('RWY ' + best.id + ': ' + Math.round(xw) + ' kt cross · ' + Math.round(Math.abs(hw)) + ' kt ' + (hw >= 0 ? 'head' : 'tail'));
+    }
+    var today = new Date(now), ss = sunTime(today, 90.833, false), ct = sunTime(today, 96, false);
+    if (ss) lines.push('SUNSET ' + hhmm(ss) + '  ·  NIGHT ' + (ct ? hhmm(ct) : '—'));
+    ctx.font = fnt(u * 2.2, false);
+    lines.forEach(function (ln, i) { ctx.fillStyle = i === 2 ? C.textDim : C.textDim; ctx.fillText(ln, cx, cy + R * 0.48 + i * u * 3.1); });
+    var age = m.time ? Math.round((now - m.time) / 60000) : null;
+    ctx.fillStyle = age != null && age > 90 ? C.warn : C.faint; ctx.font = fnt(u * 1.7, false);
+    ctx.fillText((wx.sample ? 'SAMPLE DATA · ' : '') + (age != null ? 'METAR ' + age + ' min old' : '') + ' · tap for full report', cx, cy + R * 0.86);
+  }
+  var wxPanel = null;
+  function openWxPanel() {
+    if (!wxPanel) {
+      wxPanel = el('div', { class: 'panel', id: 'wxpanel' });
+      wxPanel.innerHTML = '<div class="sheet" role="dialog" aria-label="Weather reports"><h2>Weather reports</h2><div id="wx-body" style="display:grid;gap:10px"></div><div class="actions"><button type="button" id="wx-close">Close</button></div></div>';
+      document.body.appendChild(wxPanel);
+      wxPanel.addEventListener('click', function (e) { if (e.target === wxPanel || e.target.id === 'wx-close') wxPanel.hidden = true; });
+    }
+    var body = wxPanel.querySelector('#wx-body'); body.innerHTML = '';
+    wx.metars.forEach(function (m) {
+      var d = el('div'); d.appendChild(el('b', { style: 'color:' + (CAT_COL[m.cat] || '#fff') }, m.icao + ' · ' + m.cat));
+      d.appendChild(el('div', { style: 'font-family:ui-monospace,monospace;font-size:.9em;overflow-wrap:anywhere;color:#dfe8ec' }, m.raw || '—'));
+      body.appendChild(d);
+    });
+    if (wx.sample) body.appendChild(el('p', { class: 'fine' }, 'Sample data: the online demo has no live weather.'));
+    wxPanel.hidden = false;
+  }
 
   // ---------- screen position panel ----------
   var calEl = document.getElementById('cal');
@@ -1878,6 +2065,7 @@
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
       var el = document.getElementById(c[0]), r = rc.width / 2 * 0.94 * c[2], a = c[1] * D2R;
+      el.hidden = display.mode === 'weather' && c[0] !== 'gear';
       el.style.left = (ox + Math.sin(a) * r) + 'px';
       el.style.top = (oy - Math.cos(a) * r) + 'px';
     });
@@ -1893,7 +2081,7 @@
   buildGeo();
   try { var savedTrack = localStorage.getItem(TRACK_KEY); if (savedTrack) setTimeout(function () { startTracking(savedTrack); }, 1500); } catch (e) { /* ignore */ }
   requestAnimationFrame(frame);
-  if (CFG.demo) { startDemo(); return; }
+  if (CFG.demo) { startDemo(); placeControls(); if (display.mode === 'weather') loadWeather(); return; }
   fetchJSON('api/config').then(function (c) {
     if (c.lat != null) serverCentre = { name: c.name || '', lat: c.lat, lon: c.lon };
     if (!urlCentre && !savedCentre && serverCentre) {
@@ -1902,12 +2090,17 @@
       buildGeo();
     }
     if (c.poll_seconds) CFG.pollMs = c.poll_seconds * 1000;
+    if (c.display && (c.display.mode === 'radar' || c.display.mode === 'weather')) {
+      display = { mode: c.display.mode, station: c.display.station === 'auto' ? 'auto' : String(c.display.station || 'auto').toUpperCase() };
+      try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(display)); } catch (e) { /* ignore */ }
+    }
     var sysCal = cleanCal(c.screen);
     if (sysCal) { cal = sysCal; resize(); placeControls(); try { localStorage.setItem(CAL_KEY, JSON.stringify(cal)); } catch (e) { /* ignore */ } }
     var sysTheme = cleanTheme(c.theme);
     if (sysTheme && !themeFromUrl) { themeState = sysTheme; applyTheme(false); try { localStorage.setItem(THEME_KEY, JSON.stringify(themeState)); } catch (e) { /* ignore */ } }
     poll();
-  }).catch(function () { startDemo(); });
+    placeControls(); if (display.mode === 'weather') loadWeather();
+  }).catch(function () { startDemo(); placeControls(); if (display.mode === 'weather') loadWeather(); });
 })();
 </script>
 <!-- ARTIFACT-END -->

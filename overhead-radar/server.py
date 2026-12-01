@@ -38,7 +38,59 @@ TRACE_URLS = [
     "https://globe.airplanes.live/data/traces/{last2}/trace_full_{hex}.json",
 ]
 # Satellite imagery: Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0, personal use), Web Mercator tiles.
+METAR_URL = "https://aviationweather.gov/api/data/metar?ids={ids}&format=json"
 TILE_URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
+
+
+def flight_category(ceiling_ft, vis_sm):
+    """FAA/ICAO flight category from the cloud ceiling (feet) and visibility (statute miles)."""
+    c = ceiling_ft if ceiling_ft is not None else 99999
+    v = vis_sm if vis_sm is not None else 99
+    if c < 500 or v < 1:
+        return "LIFR"
+    if c < 1000 or v < 3:
+        return "IFR"
+    if c <= 3000 or v <= 5:
+        return "MVFR"
+    return "VFR"
+
+
+def parse_metar(m):
+    """One aviationweather.gov JSON METAR -> the fields the weather face shows."""
+    def num(v):
+        try:
+            return float(str(v).rstrip("+"))
+        except (TypeError, ValueError):
+            return None
+    vis_raw = m.get("visib")
+    vis_sm = num(vis_raw)
+    clouds = [{"cover": c.get("cover"), "base": c.get("base")} for c in (m.get("clouds") or []) if isinstance(c, dict)]
+    ceilings = [c["base"] for c in clouds if c["cover"] in ("BKN", "OVC", "OVX") and isinstance(c["base"], (int, float))]
+    if isinstance(m.get("vertVis"), (int, float)):
+        ceilings.append(m["vertVis"])
+    ceiling = min(ceilings) if ceilings else None
+    qnh = num(m.get("altim"))
+    if qnh is not None and qnh < 40:           # inches of mercury -> hPa
+        qnh = qnh * 33.8639
+    wdir = m.get("wdir")
+    cat = m.get("fltCat") or m.get("fltcat") or flight_category(ceiling, vis_sm)
+    return {
+        "icao": m.get("icaoId") or m.get("stationId") or "",
+        "name": m.get("name") or "",
+        "time": int(m["obsTime"]) * 1000 if isinstance(m.get("obsTime"), (int, float)) else None,
+        "wind_dir": wdir if wdir == "VRB" else (int(wdir) if isinstance(wdir, (int, float)) else None),
+        "wind_kt": num(m.get("wspd")),
+        "gust_kt": num(m.get("wgst")),
+        "vis_m": None if vis_sm is None else (9999 if str(vis_raw).endswith("+") or vis_sm >= 6 else int(round(vis_sm * 1609.34, -2))),
+        "clouds": clouds,
+        "ceiling_ft": ceiling,
+        "temp": num(m.get("temp")),
+        "dew": num(m.get("dewp")),
+        "qnh": None if qnh is None else int(round(qnh)),
+        "wx": m.get("wxString") or "",
+        "cat": cat,
+        "raw": m.get("rawOb") or "",
+    }
 
 
 def parse_trace(raw, max_gap=3 * 3600):
@@ -312,6 +364,12 @@ class Lookup:
             result["route"] = self.route(cs)
         return result
 
+    def metar(self, ids):
+        def fetch():
+            data = self._get_json(METAR_URL.format(ids=",".join(ids)))
+            return [parse_metar(m) for m in (data if isinstance(data, list) else []) if isinstance(m, dict)]
+        return self._cached(("metar", ",".join(ids)), fetch, ttl=300)
+
     def trace(self, hex_):
         def fetch():
             last_err = None
@@ -370,6 +428,18 @@ class Settings:
         if saved:
             return saved
         return {"preset": self.default_theme, "font": None, "alt": None, "l": {}} if self.default_theme else None
+
+    def display(self):
+        return self._read().get("display")
+
+    def save_display(self, d):
+        mode = d.get("mode") if d.get("mode") in ("radar", "weather") else "radar"
+        station = str(d.get("station") or "auto").upper()
+        if station != "AUTO" and not re.fullmatch(r"[A-Z]{4}", station):
+            raise ValueError("station")
+        clean = {"mode": mode, "station": station.lower() if station == "AUTO" else station}
+        self._write("display", clean)
+        return clean
 
     def screen(self):
         return self._read().get("screen")
@@ -459,7 +529,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        savers = {"/api/theme": ("theme", self.settings.save_theme), "/api/screen": ("screen", self.settings.save_screen)}
+        savers = {"/api/theme": ("theme", self.settings.save_theme), "/api/screen": ("screen", self.settings.save_screen),
+                  "/api/display": ("display", self.settings.save_display)}
         if path not in savers:
             self.send_error(404)
             return
@@ -479,7 +550,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"name": self.args.name, "lat": self.args.lat, "lon": self.args.lon,
                                    "poll_seconds": 2 if self.args.source in ("readsb", "hybrid") else self.args.interval,
                                    "source": self.args.source, "theme": self.settings.theme(),
-                                   "screen": self.settings.screen()})
+                                   "screen": self.settings.screen(), "display": self.settings.display()})
         if path == "/api/aircraft":
             q = urllib.parse.parse_qs(query)
             try:
@@ -503,6 +574,13 @@ class Handler(SimpleHTTPRequestHandler):
             if self.args.no_lookups:
                 return self.send_json({"hex": hex_, "callsign": callsign, "aircraft": None, "route": None, "photo": None})
             return self.send_json(self.lookup.info(hex_.lstrip("~"), callsign))
+        if path == "/api/metar":
+            ids = [i.strip().upper() for i in urllib.parse.parse_qs(query).get("ids", ["EINN,EIKN"])[0].split(",") if i.strip()]
+            if not ids or len(ids) > 8 or not all(re.fullmatch(r"[A-Z]{4}", i) for i in ids):
+                return self.send_json({"error": "ids must be up to 8 four-letter ICAO codes, e.g. EINN,EIKN"}, 400)
+            if self.args.no_lookups:
+                return self.send_json({"metars": []})
+            return self.send_json({"metars": self.lookup.metar(ids) or []})
         if path == "/api/trace":
             hex_ = (urllib.parse.parse_qs(query).get("hex", [""])[0]).strip().lower().lstrip("~")
             if not re.fullmatch(r"[0-9a-f]{6}", hex_):
