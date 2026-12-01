@@ -44,6 +44,16 @@ h2{font-weight:800;font-size:24px;line-height:1.15;margin:0 0 4px}
 @media(max-width:820px){.cols{grid-template-columns:1fr}}
 .note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
 .note p{margin:6px 0 0}
+.c3head{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;margin-bottom:12px}
+.c3grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:900px){.c3grid{grid-template-columns:1fr}}
+.c3fig{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;display:grid;gap:8px;align-content:start}
+.c3fig svg{width:100%;height:auto;display:block}
+.c3fig figcaption{font-size:15px}
+.c3tips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px;font-size:15px}
+@media(max-width:900px){.c3tips{grid-template-columns:1fr}}
+.c3tips div{border-top:3px solid var(--hdmi);padding-top:8px}
+a{color:var(--usb)}
 </style>
 
 <div class="band"><div class="wrap">
@@ -59,6 +69,8 @@ h2{font-weight:800;font-size:24px;line-height:1.15;margin:0 0 4px}
     <svg viewBox="0 45 1000 515" role="img">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker>
+        <pattern id="pcb2" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="var(--board)"/><path d="M0 8L8 0" stroke="var(--board2)" stroke-width="1"/></pattern>
+        <marker id="arrH" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e8920c"/></marker>
         <pattern id="pcb" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="var(--board)"/><path d="M0 8L8 0" stroke="var(--board2)" stroke-width="1"/></pattern>
       </defs>
 
@@ -145,13 +157,100 @@ h2{font-weight:800;font-size:24px;line-height:1.15;margin:0 0 4px}
   <p class="hint">Drawing not to scale. The order of the USB and Ethernet sockets on your board may differ slightly from the drawing: the Ethernet socket is the larger, squarer one; USB ports are flat rectangles (blue or black).</p>
 </div></div>
 
+<div class="band" id="cable3" style="padding-top:0"><div class="wrap">
+  <div class="c3head">
+    <span class="badge" style="background:var(--hdmi)">3</span>
+    <div>
+      <h2>Cable 3 close-up: the picture cable</h2>
+      <p class="lede">This cable carries the picture from the Pi to the screen. Its two ends are different sizes, and the Pi has two similar-looking sockets, so it's the easiest one to get wrong.</p>
+    </div>
+  </div>
+
+  <div class="c3grid">
+    <figure class="c3fig">
+      <svg viewBox="0 0 360 250" role="img" aria-label="The two ends of the Silkland cable">
+        <path d="M70 120 C 140 70, 220 170, 270 120" fill="none" stroke="#2d3136" stroke-width="10" stroke-linecap="round"/>
+        <!-- small end -->
+        <rect x="24" y="106" width="46" height="28" rx="5" fill="#3a3f45"/>
+        <rect x="8" y="112" width="18" height="16" rx="2" fill="var(--metal)"/>
+        <text class="halo" x="40" y="160" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">Small end</text>
+        <text class="halo" x="40" y="178" text-anchor="middle" font-size="13" fill="var(--muted)">micro-HDMI</text>
+        <text class="halo" x="40" y="195" text-anchor="middle" font-size="13" fill="var(--muted)">≈ 6 mm wide</text>
+        <text class="halo" x="40" y="214" text-anchor="middle" font-size="13" font-weight="800" fill="var(--hdmi)">→ the Pi</text>
+        <!-- big end -->
+        <rect x="270" y="98" width="56" height="44" rx="6" fill="#3a3f45"/>
+        <rect x="326" y="104" width="26" height="32" rx="3" fill="var(--metal)"/>
+        <text class="halo" x="310" y="170" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">Big end</text>
+        <text class="halo" x="310" y="188" text-anchor="middle" font-size="13" fill="var(--muted)">normal HDMI</text>
+        <text class="halo" x="310" y="205" text-anchor="middle" font-size="13" fill="var(--muted)">≈ 14 mm wide</text>
+        <text class="halo" x="310" y="224" text-anchor="middle" font-size="13" font-weight="800" fill="var(--hdmi)">→ the screen</text>
+        <!-- plug faces -->
+        <text class="halo" x="180" y="30" text-anchor="middle" font-size="13" fill="var(--muted)">Plug faces, actual shape</text>
+        <path d="M150 44 h26 l-3 9 h-20 z" fill="var(--metal)" stroke="var(--ink)" stroke-width="1"/>
+        <path d="M188 40 h44 l-5 15 h-34 z" fill="var(--metal)" stroke="var(--ink)" stroke-width="1"/>
+        <text class="halo" x="163" y="72" text-anchor="middle" font-size="12" fill="var(--muted)">small</text>
+        <text class="halo" x="210" y="72" text-anchor="middle" font-size="12" fill="var(--muted)">big</text>
+      </svg>
+      <figcaption><b>A. Know your ends.</b> The small end only fits the Pi. The big end only fits the screen. Each plug is wider on one side, so it only goes in one way up.</figcaption>
+    </figure>
+
+    <figure class="c3fig">
+      <svg viewBox="0 0 360 250" role="img" aria-label="Close-up of the edge of the Pi with the power socket, HDMI 0 and HDMI 1">
+        <rect x="10" y="40" width="340" height="120" rx="8" fill="url(#pcb2)"/>
+        <!-- sockets on the edge -->
+        <rect x="40" y="140" width="56" height="26" rx="9" fill="var(--metal)"/><rect x="52" y="148" width="32" height="10" rx="5" fill="#202326"/>
+        <rect x="130" y="140" width="50" height="26" rx="4" fill="var(--metal)"/><path d="M140 148 h30 l-3 9 h-24 z" fill="#202326"/>
+        <rect x="215" y="140" width="50" height="26" rx="4" fill="var(--metal)"/><path d="M225 148 h30 l-3 9 h-24 z" fill="#202326"/>
+        <!-- printed labels on the board -->
+        <text x="68" y="128" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">POWER</text>
+        <text x="155" y="128" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">HDMI0</text>
+        <text x="240" y="128" text-anchor="middle" font-size="13" fill="#cfe6d6">HDMI1</text>
+        <text x="180" y="70" text-anchor="middle" font-size="12" fill="#cfe6d6">look for the tiny white print on the board</text>
+        <!-- plug going into HDMI0 -->
+        <path d="M155 238 V 186" stroke="var(--hdmi)" stroke-width="4" marker-end="url(#arrH)"/>
+        <rect x="139" y="196" width="32" height="20" rx="3" fill="#3a3f45"/>
+        <path d="M155 216 V 248" stroke="#2d3136" stroke-width="8"/>
+        <text class="halo" x="100" y="232" text-anchor="end" font-size="13" font-weight="800" fill="var(--hdmi)">yes: HDMI 0</text>
+        <!-- not HDMI1 -->
+        <g stroke="var(--pwr)" stroke-width="4" stroke-linecap="round"><path d="M228 190 l24 24M252 190 l-24 24"/></g>
+        <text class="halo" x="262" y="232" font-size="13" font-weight="800" fill="var(--pwr)">not HDMI 1</text>
+        <text class="halo" x="68" y="190" text-anchor="middle" font-size="12" fill="var(--muted)">power (cable 5)</text>
+      </svg>
+      <figcaption><b>B. The Pi end.</b> Along one long edge are three small sockets: <b>power, HDMI 0, HDMI 1</b>. Use the <b>middle one, HDMI 0</b>, right beside the power socket. Push straight in; it should slide in with light pressure. If it won't, turn the plug over.</figcaption>
+    </figure>
+
+    <figure class="c3fig">
+      <svg viewBox="0 0 360 250" role="img" aria-label="Back of the screen with the big HDMI plug going into its HDMI socket">
+        <circle cx="180" cy="120" r="105" fill="var(--screen)"/>
+        <rect x="118" y="160" width="62" height="24" rx="4" fill="var(--metal)"/><path d="M128 167 h42 l-4 11 h-34 z" fill="#202326"/>
+        <rect x="200" y="163" width="38" height="18" rx="8" fill="var(--metal)"/>
+        <text x="149" y="150" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">HDMI</text>
+        <text x="219" y="150" text-anchor="middle" font-size="12" fill="#c9d0d6">USB-C</text>
+        <text x="180" y="95" text-anchor="middle" font-size="13" fill="#aeb6be">back of the screen</text>
+        <path d="M149 244 V 196" stroke="var(--hdmi)" stroke-width="4" marker-end="url(#arrH)"/>
+        <rect x="127" y="204" width="44" height="26" rx="4" fill="#3a3f45"/>
+        <text class="halo" x="100" y="238" text-anchor="end" font-size="13" font-weight="800" fill="var(--hdmi)">big end</text>
+        <text class="halo" x="248" y="210" font-size="12" fill="var(--muted)">cable 4</text>
+        <text class="halo" x="248" y="225" font-size="12" fill="var(--muted)">goes here</text>
+      </svg>
+      <figcaption><b>C. The screen end.</b> The big end goes into the <b>HDMI</b> socket on the back of the screen. The small round USB-C socket next to it is for cable 4, not this one. If the screen's HDMI socket is smaller than your big plug, use the adapter or cable that came in the screen's box.</figcaption>
+    </figure>
+  </div>
+
+  <div class="c3tips">
+    <div><b>Wrong socket?</b> If the screen stays black but the Pi's green light flickers, the small end is probably in HDMI 1. Shut down, swap it to HDMI 0, and power on again.</div>
+    <div><b>Don't force it.</b> Micro-HDMI sockets are small and solder-mounted. If it doesn't slide in, it's upside down or in the wrong socket.</div>
+    <div><b>In the case later:</b> the same cable, same sockets. Plug both ends in before you close the bezel, and keep the cable away from the back of the screen.</div>
+  </div>
+</div></div>
+
 <div class="band" style="padding-top:0"><div class="wrap cols">
   <div>
     <h2>The connections</h2>
     <div class="steps">
       <div class="step"><span class="badge" style="background:#c62f2f">1</span><div><h3>microSD card</h3><p class="from">Into the slot on the <b>underside</b> of the Pi, at the end opposite the USB ports.</p><p>Gold contacts facing the board. It clicks in only part way; that's normal.</p></div></div>
       <div class="step"><span class="badge" style="background:var(--fan)">2</span><div><h3>Cooler fan lead</h3><p class="from">Active Cooler → small white socket marked <b>FAN</b>.</p><p>Fit the cooler first: peel the pad film, push its two pins until they click.</p></div></div>
-      <div class="step"><span class="badge" style="background:var(--hdmi)">3</span><div><h3>Picture: micro-HDMI cable</h3><p class="from">Small end → <b>HDMI 0</b> on the Pi. Big end → <b>HDMI</b> on the screen.</p><p>HDMI 0 is the socket right next to the power socket.</p></div></div>
+      <div class="step"><span class="badge" style="background:var(--hdmi)">3</span><div><h3>Picture: micro-HDMI cable</h3><p class="from">Small end → <b>HDMI 0</b> on the Pi. Big end → <b>HDMI</b> on the screen.</p><p>HDMI 0 is the socket right next to the power socket. <a href="#cable3">See the close-up</a>.</p></div></div>
       <div class="step"><span class="badge" style="background:var(--usb)">4</span><div><h3>Touch and screen power: USB cable</h3><p class="from">USB-A end → any USB port on the Pi. USB-C end → the screen.</p><p>Use the cable that came with the screen. If the screen has two USB-C sockets, use the one marked <b>Touch</b>.</p></div></div>
       <div class="step opt" id="opt-steps-1" hidden><span class="badge" style="background:var(--opt)">+</span><div><h3>Keyboard (optional)</h3><p class="from">Any spare USB port.</p><p>Only needed to set up on the Pi itself, or if the screen's touch isn't working yet.</p></div></div>
       <div class="step opt" id="opt-steps-2" hidden><span class="badge" style="background:var(--opt)">+</span><div><h3>Network cable (optional)</h3><p class="from">Pi's Ethernet socket → your router.</p><p>Only for the "Pi installs itself" route (hold Shift at power-on). Not needed once Wi-Fi is set up.</p></div></div>
