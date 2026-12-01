@@ -12,7 +12,7 @@
 #   1. installs Chromium (for the full-screen page)
 #   2. with --with-receiver: installs readsb (wiedehopf's installer), blacklists the TV-tuner driver
 #      and sets the receiver's location; with --rtlsdr-v4 also the RTL-SDR Blog V4 driver
-#   3. creates a systemd service for server.py (source "hybrid" with a receiver, "adsblol" without)
+#   3. creates a systemd service for server.py (source "hybrid" with a receiver, "adsbfi" without)
 #   4. opens the radar full screen when the desktop starts
 # Safe to run again; each step checks what is already there.
 
@@ -59,7 +59,7 @@ if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null;
 fi
 BROWSER="$(command -v chromium || command -v chromium-browser)"
 
-SOURCE=adsblol
+SOURCE=adsbfi
 if [[ $RECEIVER -eq 1 ]]; then
     SOURCE=hybrid
 

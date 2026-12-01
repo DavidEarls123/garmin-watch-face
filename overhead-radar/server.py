@@ -6,8 +6,9 @@ Serves index.html and a small, normalised JSON feed of nearby aircraft at
 different formats of each data source.
 
 Sources:
-  adsblol       https://api.adsb.lol          (free, no key, community ADS-B network)
-  airplaneslive https://api.airplanes.live    (free, no key, ~1 request/second limit)
+  adsbfi        https://opendata.adsb.fi      (free, no key, 1 request/second; credit adsb.fi)
+  adsblol       https://api.adsb.lol          (free; without a key only ~500 requests a day per address)
+  airplaneslive https://api.airplanes.live    (closed to non-feeders since late 2026: answers 403)
   readsb        your own receiver (RTL-SDR dongle + readsb/dump1090/tar1090)
   hybrid        your receiver merged with an online network (--online), freshest position wins
 
@@ -153,11 +154,16 @@ def parse_trace(raw, max_gap=3 * 3600):
 USER_AGENT = "overhead-radar/1.0 (+desktop display)"
 
 SOURCES = {
+    "adsbfi": "https://opendata.adsb.fi/api/v2/lat/{lat}/lon/{lon}/dist/{radius}",
     "adsblol": "https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}",
     "airplaneslive": "https://api.airplanes.live/v2/point/{lat}/{lon}/{radius}",
 }
 SOURCE_CHOICES = list(SOURCES) + ["readsb", "hybrid"]
+NET_LABELS = {"adsbfi": "adsb.fi", "adsblol": "adsb.lol", "airplaneslive": "airplanes.live"}   # shown under the clock (adsb.fi asks to be credited)
+# networks to fall back on, in order, when the chosen one refuses (airplanes.live is feeders-only now)
+FALLBACK = ["adsbfi", "adsblol"]
 CALLSIGN_URLS = {
+    "adsbfi": "https://opendata.adsb.fi/api/v2/callsign/{cs}",
     "adsblol": "https://api.adsb.lol/v2/callsign/{cs}",
     "airplaneslive": "https://api.airplanes.live/v2/callsign/{cs}",
 }
@@ -251,7 +257,7 @@ class Feed:
                 raise RuntimeError(c["error"])
             return []
         errors = []
-        for name in [first] + [n for n in SOURCES if n != first]:
+        for name in [first] + [n for n in FALLBACK if n != first]:
             st = self.nets.setdefault(name, {"retry_at": 0.0, "fails": 0})
             if time.time() < st["retry_at"]:
                 errors.append(f"{name}: resting until {time.strftime('%H:%M:%S', time.localtime(st['retry_at']))}")
@@ -323,13 +329,13 @@ class Feed:
                 if self.local["error"] is None:
                     parts.append("receiver")
                 if self.online["error"] is None:
-                    parts.append(self.online["used"] or self.args.online)
+                    parts.append(NET_LABELS.get(self.online["used"] or self.args.online))
                 label = "+".join(parts) or "no feed"
                 if not parts:
                     raise RuntimeError(f"receiver: {self.local['error']}; online: {self.online['error']}")
             else:
                 aircraft = [dict(a, via="network") for a in self._online(lat, lon)]
-                label = self.online["used"] or src
+                label = NET_LABELS.get(self.online["used"] or src, src)
             return {"source": label, "now": time.time(), "aircraft": aircraft,
                     "receiver_count": sum(1 for a in aircraft if a.get("via") == "receiver")}
 
@@ -416,7 +422,7 @@ class Lookup:
 
         def fetch():
             d = self._get_json(CALLSIGN_URLS[network].format(cs=urllib.parse.quote(callsign)))
-            found = [a for a in (normalise(x) for x in (d.get("ac") or [])) if a]
+            found = [a for a in (normalise(x) for x in (d.get("ac") or d.get("aircraft") or [])) if a]
             return min(found, key=lambda a: a["seen"]) if found else None
         return self._cached(("cs", callsign), fetch, ttl=10)
 
@@ -724,7 +730,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"error": "flight must be a flight number or callsign, e.g. EI105"}, 400)
             if self.args.no_lookups:
                 return self.send_json({"error": "lookups are turned off (--no-lookups)"}, 503)
-            network = self.args.online if self.args.source in ("readsb", "hybrid") else self.args.source
+            network = self.feed.online.get("used") or (self.args.online if self.args.source in ("readsb", "hybrid") else self.args.source)
             return self.send_json(self.lookup.track(q, network, self.feed))
         if path.startswith("/fonts/"):
             if not re.fullmatch(r"/fonts/[a-z0-9-]+\.(woff2|css)", path):
@@ -739,9 +745,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", choices=SOURCE_CHOICES, default="adsblol",
+    ap.add_argument("--source", choices=SOURCE_CHOICES, default="adsbfi",
                     help="online network, your own receiver (readsb), or both merged (hybrid)")
-    ap.add_argument("--online", choices=list(SOURCES), default="adsblol", help="network used by --source hybrid")
+    ap.add_argument("--online", choices=list(SOURCES), default="adsbfi", help="network used by --source hybrid")
     ap.add_argument("--lat", type=float, default=53.2707, help="centre latitude (default: Galway)")
     ap.add_argument("--lon", type=float, default=-9.0568, help="centre longitude (default: Galway)")
     ap.add_argument("--name", default="Galway", help="label shown on screen")

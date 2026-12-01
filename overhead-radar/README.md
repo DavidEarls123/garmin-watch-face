@@ -32,20 +32,21 @@ Then open <http://localhost:8000>. To see the look without any data, open <http:
 
 | `--source` | What it is | Notes |
 |---|---|---|
-| `adsblol` (default) | [adsb.lol](https://adsb.lol), a free community ADS-B network | No key. Coverage over Galway depends on volunteer receivers. |
-| `airplaneslive` | [airplanes.live](https://airplanes.live), another free community network | No key. Keep `--interval` at 2 s or more. |
-| `hybrid` | Your receiver **and** an online network (`--online`, default adsb.lol), merged per aircraft so the fresher position wins | Recommended with a receiver. |
+| `adsbfi` (default) | [adsb.fi](https://adsb.fi), a free community ADS-B network | No key, one request a second (the radar asks every 5 s). Shown as *ADSB.FI* under the clock, as adsb.fi asks to be credited. |
+| `adsblol` | [adsb.lol](https://adsb.lol), another free community network | Without a key only about 500 requests a day per address, so it runs out within hours; used as a backup. |
+| `airplaneslive` | [airplanes.live](https://airplanes.live) | Closed to non-feeders since late 2026 (answers 403). |
+| `hybrid` | Your receiver **and** an online network (`--online`, default adsb.fi), merged per aircraft so the fresher position wins | Recommended with a receiver. |
 | `readsb` | Your own receiver: RTL-SDR dongle + 1090 MHz antenna running readsb, dump1090 or tar1090 | Best coverage of low traffic overhead, and it works offline. |
 
 ```bash
-python3 server.py --source airplaneslive
+python3 server.py --source adsblol
 ```
 
 ```bash
 python3 server.py --source readsb --readsb-url http://localhost:8080/data/aircraft.json
 ```
 
-If the chosen network refuses or fails (for example adsb.lol answering 429, "too many requests"), the server leaves it alone for a while and uses the other free network meanwhile, then switches back. `journalctl -u overhead-radar` shows which one is in use.
+If the chosen network refuses or fails (for example adsb.lol answering 429, "too many requests"), the server leaves it alone for a while and uses the other free network meanwhile, then switches back (the backups are adsb.fi, then adsb.lol). `journalctl -u overhead-radar` shows which one is in use.
 
 ### Options
 
@@ -157,7 +158,7 @@ A Raspberry Pi with a round display works well:
    Wants=network-online.target
 
    [Service]
-   ExecStart=/usr/bin/python3 /home/pi/overhead-radar/server.py --source adsblol
+   ExecStart=/usr/bin/python3 /home/pi/overhead-radar/server.py --source adsbfi
    Restart=always
    User=pi
 
