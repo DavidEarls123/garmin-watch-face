@@ -2,7 +2,7 @@
 
 A live radar of the aircraft around you, designed for a round desktop screen. It is centred on Galway by default.
 
-- North-up scope with range rings, compass, a slow sweep and the local airfields (EICM, EINN, EIKN, EICA, EIIM)
+- North-up scope with range rings, compass, a slow sweep and the local airfields (GAL Galway Airport, CRA Craughwell, EINN, EIKN, EICA, EIIM)
 - A smooth outline of the land, coast and lakes from 100 m OpenStreetMap data, with a finer level of detail at 5–20 nm, plus towns and area names (Galway Bay, Lough Corrib, the Burren, Connemara…)
 - **Eight looks:** Night Scope, Glass Cockpit, Paper Chart, Green Chart, Phosphor, Amber Tower, Red Devils and Minimal. Pick one from ⚙ settings (the *Look* row), or fine-tune it in the Appearance panel. The radar server saves the choice as a system setting in `settings.json`, so it survives restarts and browser resets and applies to every screen. Choose the starting look with `--theme` (or `setup-pi.sh --theme greenchart`). You can adjust any look: six bundled fonts, aircraft colour schemes, and layout options (clock, info card, labels, rings, compass, map style, sweep, trails, scanlines). The panel docks on the right of wide screens, sits below the radar on phones, and opens from ⚙ → *Appearance…* (or `A`) on the round display. Add `?theme=chart` and similar to the URL to pick a look directly.
 - Each aircraft is drawn as its type (widebody, airliner, regional jet, turboprop, business jet, light aircraft, helicopter), pointed along its track and coloured by height, with a short trail. A height scale sits on the rim; tap it, or ⚙ → *Plane icons and colours…*, for the full key
