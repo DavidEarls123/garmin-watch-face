@@ -425,6 +425,8 @@
     { id: 'Westport', lat: 53.8000, lon: -9.5190, kind: 'town' },
     { id: 'Limerick', lat: 52.6640, lon: -8.6230, kind: 'town' }
   ];
+  // Your house: a small star on the map.
+  var HOME_STAR = { lat: 53.278, lon: -8.592 };
   // Area names, drawn faintly behind everything.
   var AREAS = [
     { id: 'GALWAY BAY', lat: 53.17, lon: -9.30, from: 10, to: 40 },
@@ -976,17 +978,6 @@
       ctx.restore();
     }
 
-    // area names
-    if (gp) {
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.faint; ctx.font = fnt(u * 1.7, false);
-      AREAS.forEach(function (ar) {
-        if (range < ar.from || range > ar.to) return;
-        var xy = toXY(ar.lat, ar.lon); if (Math.hypot(xy[0], xy[1]) > range * 0.9) return;
-        var label = ar.id.split('').join(String.fromCharCode(8202));
-        ctx.fillText(label, cx + xy[0] * k, cy - xy[1] * k);
-      });
-    }
-
     // sweep
     if (L.sweep && C.sweep && !reduceMotion && ctx.createConicGradient) {
       var sa = (now / 4000 % 1) * Math.PI * 2 - Math.PI / 2, wedge = 0.7;
@@ -1031,8 +1022,40 @@
     if (sat) { ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = Math.max(2, u * 0.6); }
 
     // places (names are drawn later, only where they don't collide with aircraft labels)
-    var pendingPlaces = [];
-    ctx.font = fnt(u * 2, false); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    // ---- map names: towns, airfields and areas never overlap each other or the fixed text ----
+    var mapBoxes = [];
+    var hitsMap = function (b) { return mapBoxes.some(function (q) { return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; }); };
+    var inDisc = function (b) { return [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(function (c) { return Math.hypot(c[0] - cx, c[1] - cy) < R * 0.95; }); };
+    // fixed text: clock and summary, the bottom card, range numbers, the map credit
+    if (L.clock === 'top') mapBoxes.push([cx - R * 0.33, cy - R * 0.62 - u * 5.5, cx + R * 0.33, cy - R * 0.47]);
+    else mapBoxes.push([cx - R * 0.3, cy - R * 0.66, cx + R * 0.3, cy - R * 0.53]);
+    if (L.clock === 'centre') mapBoxes.push([cx - u * 26, cy - u * 8, cx + u * 26, cy + u * 8]);
+    if (L.card === 'card') mapBoxes.push([cx - R * 0.43, cy + R * 0.63, cx + R * 0.43, cy + R * 0.88]);
+    else if (L.card === 'strip') mapBoxes.push([cx - R * 0.46, cy + R * 0.71, cx + R * 0.46, cy + R * 0.84]);
+    mapBoxes.push([cx - R * 0.3, cy + R * 0.89, cx + R * 0.15, cy + R * 0.95]);
+    if (L.rings !== 'off') for (var rq = 1; rq < 4; rq++) {
+      var rx = cx + R * rq / 4 * Math.cos(-0.35) + u * 0.6, ry = cy + R * rq / 4 * Math.sin(-0.35);
+      mapBoxes.push([rx, ry - u * 1.2, rx + u * 3.6, ry + u * 1.2]);
+    }
+    mapBoxes.push([cx - u * 1.6, cy - u * 1.6, cx + u * 1.6, cy + u * 1.6]);   // centre cross
+    ctlRects.forEach(function (b) { mapBoxes.push([b[0] * dpr, b[1] * dpr, b[2] * dpr, b[3] * dpr]); });
+
+    // home star
+    var hxy = toXY(HOME_STAR.lat, HOME_STAR.lon);
+    if (Math.hypot(hxy[0], hxy[1]) < range * 0.97) {
+      var hsx = cx + hxy[0] * k, hsy = cy - hxy[1] * k, hr = u * 1.25;
+      ctx.beginPath();
+      for (var si5 = 0; si5 < 10; si5++) {
+        var sa5 = -Math.PI / 2 + si5 * Math.PI / 5, sr5 = si5 % 2 ? hr * 0.45 : hr;
+        ctx[si5 ? 'lineTo' : 'moveTo'](hsx + Math.cos(sa5) * sr5, hsy + Math.sin(sa5) * sr5);
+      }
+      ctx.closePath(); ctx.fillStyle = '#ffc83d'; ctx.fill();
+      ctx.lineWidth = Math.max(1, u * 0.15); ctx.strokeStyle = C.planeEdge || 'rgba(0,0,0,.6)'; ctx.stroke();
+      mapBoxes.push([hsx - hr, hsy - hr, hsx + hr, hsy + hr]);
+    }
+
+    // place dots first, so no name covers a dot
+    var shownPlaces = [];
     PLACES.forEach(function (pl) {
       var xy = toXY(pl.lat, pl.lon);
       var dd = Math.hypot(xy[0], xy[1]);
@@ -1043,8 +1066,31 @@
       ctx.lineWidth = Math.max(1, u * 0.2);
       if (pl.kind === 'apt') { ctx.beginPath(); ctx.arc(px, py, u * 0.8, 0, Math.PI * 2); ctx.stroke(); }
       else { ctx.beginPath(); ctx.arc(px, py, u * 0.4, 0, Math.PI * 2); ctx.fill(); }
-      pendingPlaces.push({ id: pl.id, x: px + u * 1.2, y: py, col: ctx.fillStyle });
+      mapBoxes.push([px - u * 0.9, py - u * 0.9, px + u * 0.9, py + u * 0.9]);
+      shownPlaces.push({ pl: pl, x: px, y: py, col: ctx.fillStyle });
     });
+    // then names: airfields first, then towns in list order; try right, left, above, below
+    ctx.font = fnt(u * 2, false); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    shownPlaces.sort(function (a, b) { return (a.pl.kind === 'apt' ? 0 : 1) - (b.pl.kind === 'apt' ? 0 : 1); }).forEach(function (sp) {
+      var w = ctx.measureText(sp.pl.id).width, h = u * 2.2, g = u * 1.2;
+      var tries = [[sp.x + g, sp.y - h / 2], [sp.x - g - w, sp.y - h / 2], [sp.x - w / 2, sp.y - g - h], [sp.x - w / 2, sp.y + g]];
+      for (var ti = 0; ti < tries.length; ti++) {
+        var b = [tries[ti][0], tries[ti][1], tries[ti][0] + w, tries[ti][1] + h];
+        if (inDisc(b) && !hitsMap(b)) { mapBoxes.push(b); ctx.fillStyle = sp.col; ctx.fillText(sp.pl.id, b[0], b[1] + h / 2); return; }
+      }
+    });
+    // area names last, faint, only where there is room
+    if (gp) {
+      ctx.textAlign = 'center'; ctx.fillStyle = C.faint; ctx.font = fnt(u * 1.7, false);
+      AREAS.forEach(function (ar) {
+        if (range < ar.from || range > ar.to) return;
+        var xy = toXY(ar.lat, ar.lon); if (Math.hypot(xy[0], xy[1]) > range * 0.9) return;
+        var label = ar.id.split('').join(String.fromCharCode(8202)), ax = cx + xy[0] * k, ay = cy - xy[1] * k;
+        var w = ctx.measureText(label).width, b = [ax - w / 2, ay - u, ax + w / 2, ay + u];
+        if (!inDisc(b) || hitsMap(b)) return;
+        mapBoxes.push(b); ctx.fillText(label, ax, ay);
+      });
+    }
 
     // home marker
     ctx.strokeStyle = C.home; ctx.lineWidth = Math.max(1, u * 0.25);
@@ -1149,12 +1195,6 @@
         }
       });
     }
-    ctx.font = fnt(u * 2, false); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    pendingPlaces.forEach(function (pl) {
-      var w = ctx.measureText(pl.id).width, box = [pl.x, pl.y - u * 1.1, pl.x + w, pl.y + u * 1.1];
-      if (overlaps(box)) return;
-      boxes.push(box); ctx.fillStyle = pl.col; ctx.fillText(pl.id, pl.x, pl.y);
-    });
     ctx.shadowBlur = 0; ctx.shadowColor = 'rgba(0,0,0,0)';
     if (L.scanlines) scanlines(W);
     ctx.restore();
@@ -2267,6 +2307,7 @@
 
   // controls sit just inside the scope edge: zoom at 4 and 8 o'clock, places and settings either side of the nearest card
   var CONTROLS = [['zoom-out', 242, 0.86], ['zoom-in', 118, 0.86], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 300, 0.84]];
+  var ctlRects = [];   // on-screen buttons, in canvas CSS pixels, so map names keep clear of them
   function placeControls() {
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
@@ -2281,6 +2322,10 @@
       }
       el.style.left = (ox + Math.sin(a) * r) + 'px';
       el.style.top = (oy - Math.cos(a) * r) + 'px';
+    });
+    var crc = canvas.getBoundingClientRect();
+    ctlRects = CONTROLS.map(function (c) { return document.getElementById(c[0]); }).filter(function (e) { return !e.hidden; }).map(function (e) {
+      var b = e.getBoundingClientRect(); return [b.left - crc.left - 3, b.top - crc.top - 3, b.right - crc.left + 3, b.bottom - crc.top + 3];
     });
   }
   window.addEventListener('resize', placeControls);
