@@ -20,7 +20,7 @@
   canvas { display: block; }
   button, input { font: inherit; }
   [hidden] { display: none !important; }
-  .cal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(60vmin, 300px); display: grid; gap: 8px; justify-items: center;
+  .cal { position: fixed; left: 50%; top: 50%; transform: translate(calc(-50% + var(--calx, 0px)), calc(-50% + var(--caly, 0px))) scale(var(--cals, 1)); z-index: 6; width: min(60vmin, 300px); display: grid; gap: 8px; justify-items: center;
          background: rgba(5,10,14,.86); border: 1px solid #2c5568; border-radius: 14px; padding: 12px; color: #e6f0f5; cursor: default;
          font: clamp(11px, 2.5vmin, 14px)/1.35 'Inter', system-ui, sans-serif; text-align: center; }
   .cal p { margin: 0; }
@@ -49,7 +49,7 @@
   body.studio .studio-panel { display: block !important; justify-self: stretch; align-self: stretch; height: 100vh; overflow-y: auto;
     background: #0d1418; border-left: 1px solid #22313a; }
   body:not(.studio):not(.studio-below) .studio-panel { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 5; }
-  body:not(.studio):not(.studio-below) .studio-inner { width: min(80vmin, 420px); max-height: 74vmin; overflow-y: auto; background: #0d1418; border: 1px solid #22313a; border-radius: 14px; }
+  body:not(.studio):not(.studio-below) .studio-inner { transform: translate(var(--calx, 0px), var(--caly, 0px)) scale(var(--cals, 1)); width: min(80vmin, 420px); max-height: 74vmin; overflow-y: auto; background: #0d1418; border: 1px solid #22313a; border-radius: 14px; }
   .studio-inner { padding: 18px 18px 28px; display: grid; gap: 18px; box-sizing: border-box; }
   .studio-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .studio-head h2 { margin: 0; font: 700 20px/1.2 'Space Grotesk', system-ui, sans-serif; color: #fff; }
@@ -75,6 +75,7 @@
   .gear:hover { opacity: 1; }
   :focus-visible { outline: 2px solid #6aa7c4; outline-offset: 2px; }
   .panel { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); cursor: default; }
+  .panel > .sheet, .panel > .detail { transform: translate(var(--calx, 0px), var(--caly, 0px)) scale(var(--cals, 1)); }
   /* sized to fit inside a round screen: the largest square in a circle is ~70% of its diameter */
   .sheet { width: min(70vmin, 380px); max-height: 70vmin; overflow: auto; box-sizing: border-box; background: #0b1820;
            border: 1px solid #2c5568; border-radius: 14px; padding: 14px; color: var(--text); display: grid; gap: 10px;
@@ -671,6 +672,9 @@
     canvas.style.width = canvas.style.height = S + 'px';
     // shift and resize the picture as set in Screen position (percent of the screen, and a scale)
     canvas.style.transform = (cal.x || cal.y || cal.s !== 1) ? 'translate(' + (cal.x * S / 100).toFixed(1) + 'px,' + (cal.y * S / 100).toFixed(1) + 'px) scale(' + cal.s + ')' : '';
+    // pop-ups use the same shift and size, so they stay centred on the glass
+    var rsc = document.documentElement.style;
+    rsc.setProperty('--calx', (cal.x * S / 100).toFixed(1) + 'px'); rsc.setProperty('--caly', (cal.y * S / 100).toFixed(1) + 'px'); rsc.setProperty('--cals', String(cal.s));
     canvas.width = canvas.height = Math.round(S * dpr);
     scanPattern = null;
   }
@@ -901,6 +905,16 @@
     // home marker
     ctx.strokeStyle = C.home; ctx.lineWidth = Math.max(1, u * 0.25);
     ctx.beginPath(); ctx.moveTo(cx - u * 1.4, cy); ctx.lineTo(cx + u * 1.4, cy); ctx.moveTo(cx, cy - u * 1.4); ctx.lineTo(cx, cy + u * 1.4); ctx.stroke();
+
+    // tracked flight: the path it has flown since tracking started
+    if (track && track.hist && track.hist.length) {
+      var stNow = trackState(now);
+      ctx.save(); ctx.strokeStyle = C.track; ctx.globalAlpha = 0.85; ctx.lineWidth = Math.max(1.5, u * 0.35); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath();
+      track.hist.forEach(function (h, i) { var hx = toXY(h[0], h[1]); ctx[i ? 'lineTo' : 'moveTo'](cx + hx[0] * k, cy - hx[1] * k); });
+      if (stNow) { var nx = toXY(stNow.lat, stNow.lon); ctx.lineTo(cx + nx[0] * k, cy - nx[1] * k); }
+      ctx.stroke(); ctx.restore();
+    }
 
     // aircraft
     var list = [];
@@ -1515,6 +1529,7 @@
     var live = null;
     planes.forEach(function (p) { if (!live && isTracked(p) && !p.ground) live = p; });
     if (live) {
+      var fx = fromXY(live.x, live.y); recordTrack(fx[0], fx[1], live.fixT);
       var xy = posNow(live, now), ll = fromXY(xy[0], xy[1]);
       return { lat: ll[0], lon: ll[1], alt: live.alt, gs: live.gs, trk: live.track, vr: live.vr, p: live, age: (now - live.fixT) / 1000, flight: live.flight };
     }
@@ -1550,10 +1565,25 @@
   }
 
   function recentFlights() { try { var a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.slice(0, 6) : []; } catch (e) { return []; } }
+  var HIST_KEY = 'overhead-radar-track-path', histSavedAt = 0;
+  // Positions of the tracked flight, recorded from when tracking starts: [lat, lon, time]
+  function recordTrack(lat, lon, at) {
+    if (!track || lat == null || lon == null) return;
+    var h = track.hist, last = h[h.length - 1];
+    if (last && (haversineNm(last, [lat, lon]) < 0.3 || at - last[2] < 4000)) return;
+    h.push([+lat.toFixed(4), +lon.toFixed(4), at]);
+    if (h.length > 3000) h.shift();
+    if (Date.now() - histSavedAt > 20000 || h.length < 3) {
+      histSavedAt = Date.now();
+      try { localStorage.setItem(HIST_KEY, JSON.stringify({ q: track.query, pts: h })); } catch (e) { /* ignore */ }
+    }
+  }
   function startTracking(q) {
     q = normQuery(q);
     if (!q) return;
-    track = { query: q, cands: callsignCandidates(q), cs: null, ac: null, route: null, fixAt: 0, polled: false };
+    var hist = [];
+    try { var h0 = JSON.parse(localStorage.getItem(HIST_KEY) || 'null'); if (h0 && h0.q === q && Array.isArray(h0.pts)) hist = h0.pts; } catch (e) { /* ignore */ }
+    track = { query: q, cands: callsignCandidates(q), cs: null, ac: null, route: null, fixAt: 0, polled: false, hist: hist };
     try {
       localStorage.setItem(TRACK_KEY, q);
       localStorage.setItem(RECENT_KEY, JSON.stringify([q].concat(recentFlights().filter(function (x) { return x !== q; })).slice(0, 6)));
@@ -1562,7 +1592,7 @@
   }
   function stopTracking() {
     track = null; clearTimeout(trackTimer);
-    try { localStorage.removeItem(TRACK_KEY); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem(TRACK_KEY); localStorage.removeItem(HIST_KEY); } catch (e) { /* ignore */ }
     closeProgress();
   }
   function pollTrack() {
@@ -1573,14 +1603,14 @@
     if (status.source === 'DEMO') {
       var found = null;
       planes.forEach(function (p) { if (!found && isTracked(p)) found = p; });
-      if (found) { t.cs = found.flight; var di = demoInfo(found); t.route = di.route || null; }
+      if (found) { t.cs = found.flight; var di = demoInfo(found); t.route = di.route || null; var fl = fromXY(found.x, found.y); recordTrack(fl[0], fl[1], Date.now()); }
       done();
       return;
     }
     fetchJSON('api/track?flight=' + encodeURIComponent(t.query)).then(function (j) {
       if (track !== t) return;
       if (j.callsign) { t.cs = j.callsign; if (t.cands.indexOf(j.callsign) < 0) t.cands.push(j.callsign); }
-      if (j.aircraft) { t.ac = j.aircraft; t.fixAt = Date.now() - (j.aircraft.seen || 0) * 1000; }
+      if (j.aircraft) { t.ac = j.aircraft; t.fixAt = Date.now() - (j.aircraft.seen || 0) * 1000; recordTrack(j.aircraft.lat, j.aircraft.lon, t.fixAt); }
       if (j.route) t.route = j.route;
     }).catch(function () { /* keep the last known state */ }).then(done);
   }
@@ -1634,6 +1664,7 @@
     tEl.status.textContent = !st ? (track.polled ? 'Not airborne, or not covered by the network right now. Checking every 15 s.' : 'Searching…')
       : st.age > 120 ? 'Out of coverage (oceanic gaps are normal). Last seen ' + Math.round(st.age / 60) + ' min ago.'
       : st.p ? 'On your radar now.' : '';
+    if (st && (track.hist || []).length > 1) tEl.status.textContent = (tEl.status.textContent ? tEl.status.textContent + ' ' : '') + 'Solid line: where it has flown since you started tracking.';
     drawTrackMap(st);
   }
   function drawTrackMap(st) {
@@ -1641,28 +1672,35 @@
     g.clearRect(0, 0, W, H);
     var pts = [];
     var home = [CFG.lat, CFG.lon];
-    if (r && r.origin && r.destination && r.origin.lat != null && r.destination.lat != null) pts = gcPoints([r.origin.lat, r.origin.lon], [r.destination.lat, r.destination.lon], 64);
-    var all = pts.slice(); if (st) all.push([st.lat, st.lon]); if (!all.length) all.push(home);
-    var midLat = all.reduce(function (s, p) { return s + p[0]; }, 0) / all.length, kx = Math.cos(midLat * D2R);
-    var xs = all.map(function (p) { return p[1] * kx; }), ys = all.map(function (p) { return p[0]; });
+    var hasRoute = r && r.origin && r.destination && r.origin.lat != null && r.destination.lat != null;
+    if (hasRoute) pts = gcPoints([r.origin.lat, r.origin.lon], [r.destination.lat, r.destination.lon], 64);
+    var flownPts = (track.hist || []).map(function (h) { return [h[0], h[1]]; });
+    if (st) flownPts.push([st.lat, st.lon]);
+    var all = pts.concat(flownPts); if (!all.length) all.push(home);
+    var midLat = all.reduce(function (s2, q) { return s2 + q[0]; }, 0) / all.length, kx = Math.cos(midLat * D2R);
+    var xs = all.map(function (q) { return q[1] * kx; }), ys = all.map(function (q) { return q[0]; });
     var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs), minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
     var pad = 28, sc = Math.min((W - 2 * pad) / Math.max(maxX - minX, 0.5), (H - 2 * pad) / Math.max(maxY - minY, 0.5));
     var ox = (W - (maxX - minX) * sc) / 2, oy = (H - (maxY - minY) * sc) / 2;
-    var P = function (p) { return [ox + (p[1] * kx - minX) * sc, H - oy - (p[0] - minY) * sc]; };
-    g.lineWidth = 3; g.lineCap = 'round';
-    if (pts.length) {
-      var split = pts.length - 1;
-      if (st) { var best = 1e9; pts.forEach(function (p, i) { var d = haversineNm(p, [st.lat, st.lon]); if (d < best) { best = d; split = i; } }); }
-      g.strokeStyle = '#2c5568'; g.setLineDash([6, 6]); g.beginPath();
-      pts.slice(split).forEach(function (p, i) { var q = P(p); g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = '#7dd3fc'; g.beginPath();
-      pts.slice(0, split + 1).forEach(function (p, i) { var q = P(p); g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.stroke();
+    var P = function (q) { return [ox + (q[1] * kx - minX) * sc, H - oy - (q[0] - minY) * sc]; };
+    var line = function (list, colour, dash, width) {
+      if (list.length < 2) return;
+      g.strokeStyle = colour; g.lineWidth = width; g.setLineDash(dash); g.beginPath();
+      list.forEach(function (q, i) { var v = P(q); g[i ? 'lineTo' : 'moveTo'](v[0], v[1]); }); g.stroke(); g.setLineDash([]);
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (hasRoute) {
+      var dest = [r.destination.lat, r.destination.lon], cur = flownPts.length ? flownPts[flownPts.length - 1] : null;
+      line(cur ? gcPoints(cur, dest, 48) : pts, '#2c5568', [6, 6], 3);                                        // still to fly
+      var first = flownPts.length ? flownPts[0] : null;
+      if (first) line(gcPoints([r.origin.lat, r.origin.lon], first, 32), '#5f7c8c', [2, 6], 2);              // before tracking began
       g.font = '600 20px ui-monospace, monospace'; g.fillStyle = '#d8e6ee'; g.textBaseline = 'middle';
       [[r.origin, pts[0]], [r.destination, pts[pts.length - 1]]].forEach(function (e, i) {
         var q = P(e[1]); g.beginPath(); g.arc(q[0], q[1], 6, 0, Math.PI * 2); g.fill();
         g.textAlign = q[0] > W / 2 ? 'right' : 'left'; g.fillText(e[0].iata || e[0].icao, q[0] + (q[0] > W / 2 ? -12 : 12), q[1] + (i ? 16 : -16));
       });
     }
+    line(flownPts, '#7dd3fc', [], 3.5);                                                                         // actually flown
     var hq = P(home);
     if (hq[0] > 0 && hq[0] < W && hq[1] > 0 && hq[1] < H) { g.strokeStyle = '#ffb547'; g.lineWidth = 2; g.beginPath(); g.moveTo(hq[0] - 6, hq[1]); g.lineTo(hq[0] + 6, hq[1]); g.moveTo(hq[0], hq[1] - 6); g.lineTo(hq[0], hq[1] + 6); g.stroke(); }
     if (st) {
