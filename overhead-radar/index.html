@@ -24,6 +24,15 @@
          background: rgba(5,10,14,.86); border: 1px solid #2c5568; border-radius: 14px; padding: 12px; color: #e6f0f5; cursor: default;
          font: clamp(11px, 2.5vmin, 14px)/1.35 'Inter', system-ui, sans-serif; text-align: center; }
   .cal p { margin: 0; }
+  .key-mode { display: grid; gap: 4px; font-size: .85em; color: var(--muted); }
+  .key-mode button[aria-pressed="true"] { border-color: #ffb547; color: #ffb547; }
+  .key-bar { height: 12px; border-radius: 6px; margin: 4px 0 2px; }
+  .key-scale { display: flex; justify-content: space-between; font-size: .8em; color: var(--muted); }
+  .key-list { display: grid; gap: 4px; margin-top: 8px; }
+  .key-row { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: center; }
+  .key-row canvas { width: 40px; height: 40px; }
+  .key-row b { display: block; font-size: .95em; }
+  .key-row small { color: var(--muted); font-size: .8em; }
   .cal button { background: #10242f; color: #e6f0f5; border: 1px solid #2c5568; border-radius: 10px; font: 600 1em 'Inter', system-ui, sans-serif; padding: 6px 12px; cursor: pointer; min-width: 44px; min-height: 36px; }
   .cal button.primary { background: #2f7a8a; border-color: #3d97a9; }
   .cal-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 36px); gap: 4px; }
@@ -155,6 +164,7 @@
       <button type="button" id="c-here">Use my location</button>
       <button type="button" id="c-appearance">Appearance…</button>
       <button type="button" id="c-screen">Screen position…</button>
+      <button type="button" id="c-key">Key…</button>
     </div>
     <label class="check" for="c-keep"><input type="checkbox" id="c-keep" checked> Add to my places list</label>
     <div class="actions">
@@ -187,6 +197,14 @@
     </div>
     <p class="fine">Works while the aircraft is airborne and broadcasting ADS-B. Some airlines (e.g. Ryanair) fly under callsigns that differ from the flight number; if a number isn’t found, try the callsign shown on the radar.</p>
   </form>
+</div>
+<div class="panel" id="keypanel" hidden>
+  <div class="sheet" role="dialog" aria-label="Key">
+    <h2>Key</h2>
+    <div class="key-mode"><span>Colour planes by</span><div class="chips" id="key-mode"></div></div>
+    <div id="key-body"></div>
+    <div class="actions"><button type="button" id="key-close">Close</button></div>
+  </div>
 </div>
 <div class="panel detail-wrap" id="progress" hidden>
   <div class="detail" role="dialog" aria-label="Flight progress">
@@ -477,7 +495,10 @@
       ['EIN105', 'A21N', 'EI-LRA', 34000, 470, 283, 36, -2, 0, 0],
       ['RYR4KT', 'B38M', 'EI-HEA', 9800, 290, 18, -3, -30, -1400, 0],
       ['EAI32D', 'AT76', 'EI-HDJ', 14000, 250, 352, 8, -34, 900, 0],
-      ['EIBCF', 'C172', 'EI-BCF', 2300, 95, 120, 6, 2.5, 0, 3]
+      ['EIBCF', 'C172', 'EI-BCF', 2300, 95, 120, 6, 2.5, 0, 3],
+      ['IRL115', 'S92', 'EI-ICU', 1500, 120, 200, -12, -8, 0, 2],
+      ['NJE73Q', 'C68A', 'CS-PHA', 41000, 450, 95, -22, 18, 0, 0],
+      ['EIN3KF', 'CRJ9', 'EI-FPA', 18000, 330, 140, 22, 20, -1200, 0]
     ];
     var now = Date.now();
     demo = seed.map(function (s, i) {
@@ -523,7 +544,8 @@
     green:    { label: 'Phosphor green', stops: [[0, [70, 160, 95]], [40000, [180, 255, 200]]] },
     amber:    { label: 'Amber', stops: [[0, [170, 105, 25]], [40000, [255, 205, 120]]] },
     gold:     { label: 'White to gold', stops: [[0, [255, 255, 255]], [40000, [255, 214, 120]]] },
-    white:    { label: 'White', stops: [[0, [160, 168, 176]], [40000, [255, 255, 255]]] }
+    white:    { label: 'White', stops: [[0, [160, 168, 176]], [40000, [255, 255, 255]]] },
+    type:     { label: 'By plane type', byType: true, stops: [[0, [199, 125, 255]], [1, [77, 163, 255]], [2, [46, 196, 182]], [3, [255, 181, 71]], [4, [255, 126, 182]], [5, [139, 224, 78]], [6, [255, 107, 61]]] }
   };
   var THEMES = {
     scope: { name: 'Night Scope', font: 'mono', alt: 'spectrum',
@@ -538,13 +560,13 @@
            place: 'rgba(255,255,255,0.55)', apt: '#00e5ff', home: '#ffffff', text: '#ffffff', textDim: '#c9d3dd', textMute: '#8a96a3', faint: '#5c6773',
            warn: '#ffd000', track: '#ff3dcf', select: '#00e5ff', emergency: '#ff2d2d', card: 'rgba(0,0,0,.8)', label: '#ffffff', planeEdge: 'rgba(0,0,0,.9)' },
       l: { clock: 'top', card: 'card', labels: 'full', rings: 'rings', compass: 'hsi', map: 'filled', sweep: false, trails: true, scanlines: false } },
-    chart: { name: 'Paper Chart', font: 'grotesk', alt: 'ink',
+    chart: { name: 'Paper Chart', font: 'grotesk', alt: 'ink', light: true,
       c: { outside: '#ece5d3', bg0: '#cfe6f2', bg1: '#b4d5e8', land: '#efe9d2', coast: '#2f78b5', lake: '#bcdcee', lakeEdge: '#2f78b5',
            sweep: '', ring: 'rgba(20,50,80,0.22)', ringText: '#1d4a70', axis: 'rgba(20,50,80,0.1)', tick: '#5d7891', tickMajor: '#14324f', compass: '#14324f',
            place: '#4a4a4a', apt: '#b0127a', home: '#b0127a', text: '#14324f', textDim: '#2d4f6e', textMute: '#5b7690', faint: '#8297aa',
            warn: '#c25a00', track: '#b0127a', select: '#c25a00', emergency: '#d10000', card: 'rgba(255,253,245,.93)', label: '#14324f', planeEdge: 'rgba(255,255,255,.95)' },
       l: { clock: 'top', card: 'card', labels: 'full', rings: 'rings', compass: 'letters', map: 'filled', sweep: false, trails: true, scanlines: false } },
-    greenchart: { name: 'Green Chart', font: 'grotesk', alt: 'ink',
+    greenchart: { name: 'Green Chart', font: 'grotesk', alt: 'ink', light: true,
       c: { outside: '#e4e9d6', bg0: '#cfe6f2', bg1: '#b4d5e8', land: '#d6e8bf', coast: '#2f78b5', lake: '#bcdcee', lakeEdge: '#2f78b5',
            sweep: '', ring: 'rgba(30,64,40,0.22)', ringText: '#2a5a3a', axis: 'rgba(30,64,40,0.1)', tick: '#5f7f68', tickMajor: '#1f3d2a', compass: '#1f3d2a',
            place: '#3f4a40', apt: '#b0127a', home: '#b0127a', text: '#1c3826', textDim: '#2f5a3d', textMute: '#5b7b64', faint: '#86a08c',
@@ -581,7 +603,9 @@
     labels:  [['full', 'Full'], ['callsign', 'Callsign'], ['off', 'Off']],
     rings:   [['rings', 'Rings'], ['ticks', 'Ticks'], ['off', 'Off']],
     compass: [['letters', 'N E S W'], ['hsi', 'Headings'], ['off', 'Off']],
-    map:     [['filled', 'Filled'], ['outline', 'Outline'], ['off', 'Off']]
+    map:     [['filled', 'Filled'], ['outline', 'Outline'], ['off', 'Off']],
+    icons:   [['type', 'By plane type'], ['simple', 'All the same']],
+    legend:  [['rim', 'On the rim'], ['off', 'Off']]
   };
   var THEME_KEY = 'overhead-radar-theme';
   var themeState = { preset: 'scope', font: null, alt: null, l: {} };
@@ -597,13 +621,15 @@
   try { var ts0 = cleanTheme(JSON.parse(localStorage.getItem(THEME_KEY) || 'null')); if (ts0) themeState = ts0; } catch (e) { /* ignore */ }
   var themeFromUrl = !!THEMES[params.get('theme')];
   if (THEMES[params.get('theme')]) themeState = { preset: params.get('theme'), font: null, alt: null, l: {} };
-  var TH = null, C = null, L = null, F = null, ALT_STOPS = null;
+  var TH = null, C = null, L = null, F = null, ALT_STOPS = null, PAL = null;
   function applyTheme(save) {
     var base = THEMES[themeState.preset] || THEMES.scope;
     TH = base; C = base.c;
-    L = {}; Object.keys(base.l).forEach(function (k) { L[k] = themeState.l[k] != null ? themeState.l[k] : base.l[k]; });
+    var bl = Object.assign({ icons: 'type', legend: 'rim' }, base.l);
+    L = {}; Object.keys(bl).forEach(function (k) { L[k] = themeState.l[k] != null ? themeState.l[k] : bl[k]; });
     F = FONTS[themeState.font || base.font] || FONTS.mono;
-    ALT_STOPS = (ALT_PALETTES[themeState.alt || base.alt] || ALT_PALETTES.spectrum).stops;
+    PAL = ALT_PALETTES[themeState.alt || base.alt] || ALT_PALETTES.spectrum;
+    ALT_STOPS = (PAL.byType ? (ALT_PALETTES[base.alt] || ALT_PALETTES.spectrum) : PAL).stops;
     var rs = document.documentElement.style;
     rs.setProperty('--outside', C.outside); rs.setProperty('--ctl-bg', C.card); rs.setProperty('--ctl-fg', C.textDim); rs.setProperty('--ctl-border', C.ring); rs.setProperty('--ctl-hi', C.select);
     document.body.style.background = C.outside;
@@ -683,6 +709,72 @@
 
   // Right half of a plane silhouette pointing up, unit size; mirrored for the left half.
   var PLANE = [[0, -1], [0.1, -0.82], [0.12, -0.3], [0.95, 0.18], [0.95, 0.34], [0.12, 0.12], [0.09, 0.62], [0.38, 0.84], [0.38, 0.96], [0, 0.86]];
+  // ---------- plane types: colours and icons ----------
+  var TYPE_COL_DARK = { wide: '#c77dff', quad: '#c77dff', narrow: '#4da3ff', rearjet: '#2ec4b6', turboprop: '#ffb547', biz: '#ff7eb6', light: '#8be04e', heli: '#ff6b3d', unknown: '#9aa5ae' };
+  var TYPE_COL_LIGHT = { wide: '#7b2cbf', quad: '#7b2cbf', narrow: '#1f5fbf', rearjet: '#0f8b80', turboprop: '#b86e00', biz: '#c2185b', light: '#3f8f1f', heli: '#d0451b', unknown: '#6b7680' };
+  var TYPE_NAMES = { wide: ['Widebody jet', 'A330, A350, 777, 787'], quad: ['Four-engine jet', 'A380, 747'], narrow: ['Airliner', 'A320, 737, E190'],
+    rearjet: ['Regional jet', 'CRJ, ERJ-145'], turboprop: ['Turboprop', 'ATR 72, Dash 8'], biz: ['Business jet', 'Citation, Gulfstream'],
+    light: ['Light aircraft', 'Cessna, Piper'], heli: ['Helicopter', 'S-92, AW139'], unknown: ['Type not known', 'no type in the signal'] };
+  function planeKind(p) {
+    var key = (p.type || '') + '|' + (p.cat || '');
+    if (p._kindKey !== key) { p._kindKey = key; p.kind = (!p.type && !p.cat) ? 'unknown' : typeCategory(p.type, p.cat); }
+    return p.kind;
+  }
+  function typeColour(kind) { return (TH && TH.light ? TYPE_COL_LIGHT : TYPE_COL_DARK)[kind] || C.faint; }
+  function planeColor(p) {
+    if (PAL && PAL.byType) return p.ground ? C.faint : typeColour(planeKind(p));
+    return altColor(p.alt, p.ground);
+  }
+  var ICON_SPECS = {
+    quad:      { hs: .98, fw: .1,  yr: -.18, sw: .4,  rc: .42, tc: .1,  th: .4,  eng: [.3, .62], ek: 'jet',  sc: 1.2 },
+    wide:      { hs: .98, fw: .1,  yr: -.18, sw: .4,  rc: .42, tc: .1,  th: .4,  eng: [.38],     ek: 'jet',  sc: 1.2 },
+    narrow:    { hs: .9,  fw: .08, yr: -.14, sw: .34, rc: .36, tc: .1,  th: .36, eng: [.36],     ek: 'jet',  sc: 1 },
+    unknown:   { hs: .9,  fw: .08, yr: -.14, sw: .34, rc: .36, tc: .1,  th: .36, eng: [],        ek: 'none', sc: .95 },
+    rearjet:   { hs: .8,  fw: .075, yr: -.04, sw: .28, rc: .32, tc: .1, th: .3,  eng: [],        ek: 'rear', sc: .95, ttail: true },
+    turboprop: { hs: 1,   fw: .08, yr: -.24, sw: .03, rc: .22, tc: .15, th: .34, eng: [.33],     ek: 'prop', sc: 1 },
+    biz:       { hs: .66, fw: .07, yr: 0,    sw: .26, rc: .3,  tc: .09, th: .3,  eng: [],        ek: 'rear', sc: .85, ttail: true },
+    light:     { hs: 1,   fw: .09, yr: -.34, sw: 0,   rc: .2,  tc: .18, th: .32, eng: [],        ek: 'nose', sc: .8 }
+  };
+  function polyOn(g, pts) { pts.forEach(function (q, i) { g[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); g.closePath(); }
+  // Top view of each kind of aircraft, nose up, about 2 units long; drawn at (x, y), rotated to its track.
+  function drawIcon(g, kind, x, y, size, trk, color, edge) {
+    g.save(); g.translate(x, y); g.rotate((trk || 0) * D2R);
+    var spec = ICON_SPECS[kind], k = size * (spec ? spec.sc : 1.05);
+    g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round';
+    g.fillStyle = color; g.strokeStyle = edge; g.lineWidth = 0.14;
+    if (kind === 'heli') {
+      g.beginPath(); g.arc(0, -0.12, 0.95, 0, Math.PI * 2); g.globalAlpha = 0.45; g.lineWidth = 0.07; g.strokeStyle = color; g.stroke(); g.globalAlpha = 1;
+      g.strokeStyle = edge; g.lineWidth = 0.14; g.beginPath();
+      g.ellipse(0, -0.12, 0.3, 0.42, 0, 0, Math.PI * 2);
+      g.rect(-0.06, 0.24, 0.12, 0.72); g.rect(-0.24, 0.84, 0.48, 0.09);
+      g.stroke(); g.fill();
+      g.beginPath(); g.moveTo(-0.92, -0.12); g.lineTo(0.92, -0.12); g.moveTo(0, -1.04); g.lineTo(0, 0.8);
+      g.lineWidth = 0.08; g.strokeStyle = color; g.stroke();
+      g.restore(); return;
+    }
+    var sp = spec || ICON_SPECS.narrow;
+    g.beginPath();
+    g.moveTo(-sp.fw, -1 + sp.fw); g.arc(0, -1 + sp.fw, sp.fw, Math.PI, 0); g.lineTo(sp.fw, 0.95); g.lineTo(-sp.fw, 0.95); g.closePath();
+    [1, -1].forEach(function (m) {
+      polyOn(g, [[m * sp.fw * 0.9, sp.yr], [m * sp.hs, sp.yr + sp.sw], [m * sp.hs, sp.yr + sp.sw + sp.tc], [m * sp.fw * 0.9, sp.yr + sp.rc]]);
+      var ty = sp.ttail ? 0.66 : 0.6;
+      polyOn(g, [[m * sp.fw * 0.6, ty], [m * sp.th, ty + sp.sw * 0.45 + 0.1], [m * sp.th, ty + sp.sw * 0.45 + 0.2], [m * sp.fw * 0.6, ty + 0.3]]);
+    });
+    g.stroke(); g.fill();
+    g.beginPath();
+    if (sp.ek === 'jet') sp.eng.forEach(function (f) { [1, -1].forEach(function (m) { var ex = m * sp.hs * f, ey = sp.yr + sp.sw * f - 0.03; g.moveTo(ex + 0.055, ey); g.ellipse(ex, ey, 0.055, 0.14, 0, 0, Math.PI * 2); }); });
+    if (sp.ek === 'rear') [1, -1].forEach(function (m) { var ex = m * (sp.fw + 0.065); g.moveTo(ex + 0.05, 0.5); g.ellipse(ex, 0.5, 0.05, 0.13, 0, 0, Math.PI * 2); });
+    if (sp.ek === 'prop') sp.eng.forEach(function (f) { [1, -1].forEach(function (m) { var ex = m * sp.hs * f, ey = sp.yr + sp.sw * f - 0.02; g.moveTo(ex + 0.05, ey); g.ellipse(ex, ey, 0.05, 0.12, 0, 0, Math.PI * 2); }); });
+    g.stroke(); g.fill();
+    if (sp.ek === 'prop' || sp.ek === 'nose') {
+      g.beginPath(); g.lineWidth = 0.08; g.strokeStyle = color;
+      if (sp.ek === 'nose') { g.moveTo(-0.28, -1.06); g.lineTo(0.28, -1.06); }
+      else sp.eng.forEach(function (f) { [1, -1].forEach(function (m) { var ex = m * sp.hs * f, ey = sp.yr + sp.sw * f - 0.17; g.moveTo(ex - 0.2, ey); g.lineTo(ex + 0.2, ey); }); });
+      g.stroke();
+    }
+    g.restore();
+  }
+
   function drawPlane(x, y, size, trk, color) {
     ctx.save();
     ctx.translate(x, y);
@@ -845,7 +937,7 @@
       return boxes.some(function (q) { return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; });
     }
     list.forEach(function (o) {
-      var p = o.p, col = altColor(p.alt, p.ground), emerg = isEmergency(p.squawk);
+      var p = o.p, col = planeColor(p), emerg = isEmergency(p.squawk);
       if (L.trails && p.trail.length > 1) {
         ctx.lineWidth = Math.max(1, u * 0.25);
         for (var i = 1; i < p.trail.length; i++) {
@@ -871,7 +963,7 @@
         ctx.lineWidth = Math.max(1, u * 0.3);
         ctx.beginPath(); ctx.arc(px, py, u * 3.2, 0, Math.PI * 2); ctx.stroke();
       }
-      drawPlane(px, py, u * 1.9, p.track, emerg ? C.emergency : col);
+      drawIcon(ctx, L.icons === 'type' ? planeKind(p) : 'narrow', px, py, u * 1.9, p.track, emerg ? C.emergency : col, C.planeEdge);
       boxes.push([px - u * 2, py - u * 2, px + u * 2, py + u * 2]);
     });
 
@@ -881,7 +973,7 @@
         var pa = isEmergency(a.p.squawk) ? 0 : a === nearest ? 1 : 2, pb = isEmergency(b.p.squawk) ? 0 : b === nearest ? 1 : 2;
         return pa - pb || a.d - b.d;
       }).forEach(function (o) {
-        var p = o.p, col = altColor(p.alt, p.ground), emerg = isEmergency(p.squawk);
+        var p = o.p, col = planeColor(p), emerg = isEmergency(p.squawk);
         var px = cx + o.x * k, py = cy - o.y * k;
         var two = L.labels === 'full';
         var l1 = p.flight + (emerg ? ' ' + p.squawk : ''), l2 = altText(p) + vrArrow(p.vr) + ' ' + Math.round(p.gs) + 'kt';
@@ -938,6 +1030,34 @@
       });
     }
 
+    // key on the rim (top right): height scale, or the plane types
+    legendArc = null;
+    if (L.legend === 'rim') {
+      var la0 = 18, la1 = 62, lr = R + u * 2.35, lw = u * 0.9, rad = function (a) { return (a - 90) * D2R; };
+      ctx.save(); ctx.lineCap = 'butt';
+      if (PAL.byType) {
+        var kinds = ['wide', 'narrow', 'rearjet', 'turboprop', 'biz', 'light', 'heli'], seg = (la1 - la0) / kinds.length;
+        kinds.forEach(function (kd, i) {
+          var s0 = la0 + i * seg + 0.5, s1 = la0 + (i + 1) * seg - 0.5, am = (s0 + s1) / 2, t = rad(am), ir = R - u * 2.5;
+          ctx.strokeStyle = typeColour(kd); ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.arc(cx, cy, lr, rad(s0), rad(s1)); ctx.stroke();
+          drawIcon(ctx, kd, cx + Math.cos(t) * ir, cy + Math.sin(t) * ir, u * 1.15, am, typeColour(kd), C.planeEdge);
+        });
+      } else {
+        for (var li = 0; li < 44; li++) {
+          ctx.strokeStyle = altColor((li + 0.5) / 44 * 40000, false); ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.arc(cx, cy, lr, rad(la0 + (la1 - la0) * li / 44), rad(la0 + (la1 - la0) * (li + 1) / 44) + 0.003); ctx.stroke();
+        }
+        ctx.fillStyle = C.ringText; ctx.font = fnt(u * 1.45, true); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        [[0, '0'], [10000, '10'], [20000, '20'], [30000, '30'], [40000, '40k ft']].forEach(function (lb) {
+          var am = la0 + (la1 - la0) * lb[0] / 40000, t = rad(am), ir = R - u * 1.9;
+          ctx.save(); ctx.translate(cx + Math.cos(t) * ir, cy + Math.sin(t) * ir); ctx.rotate(am * D2R); ctx.fillText(lb[1], 0, 0); ctx.restore();
+        });
+      }
+      ctx.restore();
+      legendArc = { a0: la0 - 4, a1: la1 + 4, r0: (R - u * 5) / dpr, r1: (W / 2) / dpr };
+    }
+
     // clock + summary
     var stale = now - status.lastOk > 30000;
     var airborne = list.filter(function (o) { return !o.p.ground; }).length;
@@ -977,14 +1097,14 @@
     } else if (L.card === 'card' && nearest) {
       var p = nearest.p, cw = R * 0.84, ch = R * 0.23, x0 = cx - cw / 2, y0 = cy + R * 0.64;
       ctx.fillStyle = C.card; roundRect(x0, y0, cw, ch, u * 2); ctx.fill();
-      ctx.strokeStyle = altColor(p.alt, p.ground); ctx.lineWidth = Math.max(1, u * 0.3);
+      ctx.strokeStyle = planeColor(p); ctx.lineWidth = Math.max(1, u * 0.3);
       roundRect(x0, y0, cw, ch, u * 2); ctx.stroke();
       ctx.textAlign = 'center';
       ctx.fillStyle = C.textMute; ctx.font = fnt(u * 1.9, false);
       ctx.fillText(nearest.d < 2 ? 'OVERHEAD NOW' : 'NEAREST', cx, y0 + ch * 0.2);
       ctx.fillStyle = C.text; ctx.font = fnt(u * 3.6, true);
       ctx.fillText(p.flight + (p.type ? ' ' + p.type : ''), cx, y0 + ch * 0.48);
-      ctx.fillStyle = altColor(p.alt, p.ground); ctx.font = fnt(u * 2.5, true);
+      ctx.fillStyle = planeColor(p); ctx.font = fnt(u * 2.5, true);
       ctx.fillText(altText(p) + vrArrow(p.vr) + '  ' + Math.round(p.gs) + ' kt  ' + (p.track != null ? String(Math.round(p.track)).padStart(3, '0') + '°' : ''), cx, y0 + ch * 0.7);
       ctx.fillStyle = C.textDim; ctx.font = fnt(u * 2.1, false);
       ctx.fillText(nearest.d.toFixed(1) + ' nm ' + bearingName(nearest.x, nearest.y) + (p.reg ? '  ·  ' + p.reg : ''), cx, y0 + ch * 0.9);
@@ -1035,12 +1155,16 @@
     CFG.rangeIdx = (i + CFG.ranges.length) % CFG.ranges.length;
     try { localStorage.setItem('overhead-radar-range', String(CFG.rangeIdx)); } catch (e) { /* ignore */ }
   }
-  var picking = false, hitTargets = [], selectedHex = null, nearestHex = null, trackCardRect = null, track = null;
+  var picking = false, hitTargets = [], selectedHex = null, nearestHex = null, trackCardRect = null, track = null, legendArc = null;
   canvas.addEventListener('click', function (e) {
     if (!picking) {
       // tap a plane to open its details
       var rc = canvas.getBoundingClientRect(), ks = S / rc.width, tx = (e.clientX - rc.left) * ks, ty = (e.clientY - rc.top) * ks, best = null, bestD = Math.max(22, S * 0.06);
       if (trackCardRect && tx >= trackCardRect[0] && tx <= trackCardRect[2] && ty >= trackCardRect[1] && ty <= trackCardRect[3]) { openProgress(); return; }
+      if (legendArc) {
+        var lx = tx - S / 2, ly = ty - S / 2, lrr = Math.hypot(lx, ly), lang = (Math.atan2(lx, -ly) / D2R + 360) % 360;
+        if (lrr >= legendArc.r0 && lrr <= legendArc.r1 && lang >= legendArc.a0 && lang <= legendArc.a1) { openKey(); return; }
+      }
       hitTargets.forEach(function (h) { var d = Math.hypot(h.x - tx, h.y - ty); if (d < bestD) { bestD = d; best = h; } });
       if (best) openDetail(best.hex); else selectedHex = null;
       return;
@@ -1055,6 +1179,7 @@
   document.addEventListener('keydown', function (e) {
     if (!panel.hidden) { if (e.key === 'Escape') closeSettings(); return; }
     if (!calEl.hidden) { if (e.key === 'Escape') closeCal(); return; }
+    if (!keyPanel.hidden) { if (e.key === 'Escape') keyPanel.hidden = true; return; }
     if (!studio.hidden && studioMode() === 'none' && e.key === 'Escape') { closeStudio(); return; }
     if (!placesPanel.hidden) { if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') closePlaces(); return; }
     if (!detail.hidden) { if (e.key === 'Escape' || e.key === 'Enter') closeDetail(); return; }
@@ -1188,7 +1313,7 @@
     });
     s3.appendChild(seg3);
 
-    var s4 = sec('Layout'), names = { clock: 'Clock', card: 'Info', labels: 'Labels', rings: 'Rings', compass: 'Compass', map: 'Map' };
+    var s4 = sec('Layout'), names = { clock: 'Clock', card: 'Info', labels: 'Labels', rings: 'Rings', compass: 'Compass', map: 'Map', icons: 'Icons', legend: 'Key' };
     Object.keys(LAYOUT_OPTIONS).forEach(function (key) {
       var row = el('div', { class: 'st-row' }), seg = el('div', { class: 'st-seg' });
       row.appendChild(el('span', {}, names[key]));
@@ -1230,6 +1355,41 @@
   studio.addEventListener('click', function (e) { if (e.target === studio) closeStudio(); });
   document.getElementById('c-appearance').addEventListener('click', function () { closeSettings(); openStudio(); });
 
+  // ---------- key: what the colours and icons mean ----------
+  var keyPanel = document.getElementById('keypanel');
+  function renderKey() {
+    var base = THEMES[themeState.preset], byType = !!(PAL && PAL.byType), modeBox = document.getElementById('key-mode'), body = document.getElementById('key-body');
+    modeBox.innerHTML = '';
+    [['height', 'Height'], ['type', 'Plane type']].forEach(function (m) {
+      var b = el('button', { type: 'button', 'aria-pressed': String((m[0] === 'type') === byType) }, m[1]);
+      b.addEventListener('click', function () { setTheme(function () { themeState.alt = m[0] === 'type' ? 'type' : (base.alt === 'type' ? 'spectrum' : null); }); renderKey(); });
+      modeBox.appendChild(b);
+    });
+    body.innerHTML = '';
+    if (!byType) {
+      var grad = 'linear-gradient(90deg,' + [0, 10000, 20000, 30000, 40000].map(function (a) { return altColor(a, false); }).join(',') + ')';
+      body.appendChild(el('div', { class: 'key-bar', style: 'background:' + grad }));
+      var sc = el('div', { class: 'key-scale' });
+      ['ground', '10,000', '20,000', '30,000', '40,000 ft'].forEach(function (t) { sc.appendChild(el('span', {}, t)); });
+      body.appendChild(sc);
+      body.appendChild(el('p', { class: 'fine', style: 'margin:4px 0 0' }, 'Grey: on the ground. Low and slow planes are at the left of the bar, cruising airliners at the right.'));
+    }
+    var list = el('div', { class: 'key-list' });
+    ['wide', 'quad', 'narrow', 'rearjet', 'turboprop', 'biz', 'light', 'heli', 'unknown'].forEach(function (kd) {
+      var row = el('div', { class: 'key-row' }), cv = document.createElement('canvas'), d = window.devicePixelRatio || 1;
+      cv.width = cv.height = Math.round(40 * d); row.appendChild(cv);
+      var g = cv.getContext('2d'), col = byType ? typeColour(kd) : C.label;
+      drawIcon(g, kd, 20 * d, 20 * d, 11 * d, 0, col, 'rgba(0,0,0,.65)');
+      var txt = el('div'); txt.appendChild(el('b', byType ? { style: 'color:' + typeColour(kd) } : {}, TYPE_NAMES[kd][0])); txt.appendChild(el('small', {}, TYPE_NAMES[kd][1]));
+      row.appendChild(txt); list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+  function openKey() { renderKey(); keyPanel.hidden = false; }
+  document.getElementById('c-key').addEventListener('click', function () { closeSettings(); openKey(); });
+  document.getElementById('key-close').addEventListener('click', function () { keyPanel.hidden = true; });
+  keyPanel.addEventListener('click', function (e) { if (e.target === keyPanel) keyPanel.hidden = true; });
+
   // ---------- screen position panel ----------
   var calEl = document.getElementById('cal');
   function showCal() { document.getElementById('cal-val').textContent = 'Shift ' + cal.x.toFixed(1) + '%, ' + cal.y.toFixed(1) + '% · size ' + Math.round(cal.s * 100) + '%'; }
@@ -1266,10 +1426,13 @@
     EIN105: ['Aer Lingus', 'EIDW', 'DUB', 'Dublin', 'KJFK', 'JFK', 'New York JFK', 'Airbus', 'A321neo'],
     RYR4KT: ['Ryanair', 'LEMD', 'MAD', 'Madrid', 'EIKN', 'NOC', 'Ireland West (Knock)', 'Boeing', '737 MAX 8'],
     EAI32D: ['Emerald Airlines', 'EINN', 'SNN', 'Shannon', 'EGBB', 'BHX', 'Birmingham', 'ATR', '72-600'],
-    EIBCF: ['Private', '', '', '', '', '', '', 'Cessna', '172 Skyhawk']
+    EIBCF: ['Private', '', '', '', '', '', '', 'Cessna', '172 Skyhawk'],
+    IRL115: ['Irish Coast Guard', '', '', '', '', '', '', 'Sikorsky', 'S-92'],
+    NJE73Q: ['NetJets Europe', 'LFPB', 'LBG', 'Paris Le Bourget', 'KTEB', 'TEB', 'Teterboro', 'Cessna', 'Citation Latitude'],
+    EIN3KF: ['Aer Lingus Regional', 'EIDW', 'DUB', 'Dublin', 'EINN', 'SNN', 'Shannon', 'Bombardier', 'CRJ-900']
   };
   var DEMO_AIRPORTS = { DUB: [53.4213, -6.2701], ATL: [33.6407, -84.4277], EWR: [40.6895, -74.1745], JFK: [40.6413, -73.7781],
-    LHR: [51.4700, -0.4543], YYZ: [43.6777, -79.6248], MAD: [40.4983, -3.5676], NOC: [53.9103, -8.8185], SNN: [52.7020, -8.9248], BHX: [52.4539, -1.7480] };
+    LHR: [51.4700, -0.4543], LBG: [48.9694, 2.4414], TEB: [40.8501, -74.0608], YYZ: [43.6777, -79.6248], MAD: [40.4983, -3.5676], NOC: [53.9103, -8.8185], SNN: [52.7020, -8.9248], BHX: [52.4539, -1.7480] };
   function demoInfo(p) {
     var d = DEMO_INFO[p.flight];
     if (!d) return {};
