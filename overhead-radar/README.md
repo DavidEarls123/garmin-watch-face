@@ -73,6 +73,19 @@ With an online source, the server fetches traffic around whichever centre the sc
 
 ⚙ → **Show → Aviation weather** swaps the radar for a weather instrument: live METARs (aviationweather.gov) for Shannon, Knock, Dublin or Cork (or the nearest), flight category as the rim colour, wind arrow over the runway most into wind with crosswind/headwind, visibility, cloud, temperature, QNH, and sunset and the start of night (end of civil twilight) at the centre point. Tap it for the full reports. Runway headings are approximate; always use official sources for flight planning.
 
+## Upcoming sport
+
+The small trophy button (top left, or press `P`) lists the next two weeks of sport, grouped by day. Tap the chips to filter by Soccer, Golf, Rugby, GAA or Racing, and tick **My teams only** for Man Utd, Ireland, Connacht and Galway (these are highlighted in orange anyway). Your filters are remembered.
+
+- **Soccer, rugby and golf** are live from ESPN's public scoreboard feed (Premier League, Champions League, Europa League, League of Ireland, FA Cup, Six Nations, URC, Champions Cup, PGA Tour, DP World Tour). It's an unofficial feed, so a competition can drop out without warning; the server refreshes it every 30 minutes.
+- **GAA and horse racing** have no free live feed, so they come from your own list. Copy `sports-extra.example.json` to `sports-extra.json` (next to `server.py`) and add fixtures like this:
+
+  ```json
+  [{"sport": "gaa", "competition": "Hurling League", "title": "Galway v Kilkenny", "time": "2027-02-14T14:00:00Z", "venue": "Pearse Stadium"}]
+  ```
+
+  `sport` is `gaa`, `racing`, `soccer`, `rugby` or `golf`. Past entries drop off by themselves.
+
 ## Satellite map
 
 Choose the **Satellite** look (⚙ → Look), or set **Map → Satellite** in Appearance for any look. Imagery is **Sentinel-2 cloudless by EOX** (CC BY-NC-SA 4.0, fine for personal use), downloaded once per map piece through the radar server and kept in `~/.cache/overhead-radar/tiles` (change with `--tile-cache`). With no internet the cached area still shows.

@@ -1,0 +1,16 @@
+[
+  {
+    "sport": "gaa",
+    "competition": "Example: All-Ireland Senior Hurling Championship",
+    "title": "Example: Galway v Kilkenny",
+    "time": "2027-06-12T13:30:00Z",
+    "venue": "Pearse Stadium"
+  },
+  {
+    "sport": "racing",
+    "competition": "Example: Galway Races",
+    "title": "Example: Galway Plate day",
+    "time": "2027-07-28T12:00:00Z",
+    "venue": "Ballybrit"
+  }
+]

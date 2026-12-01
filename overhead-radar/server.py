@@ -38,6 +38,43 @@ TRACE_URLS = [
     "https://globe.airplanes.live/data/traces/{last2}/trace_full_{hex}.json",
 ]
 # Satellite imagery: Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0, personal use), Web Mercator tiles.
+# Upcoming sport from ESPN's public scoreboards (unofficial, no key). GAA and horse racing have no free
+# open feed wired up yet; add those to sports-extra.json (see sports-extra.example.json).
+ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/{path}/scoreboard?dates={d0}-{d1}&limit=300"
+SPORT_SOURCES = [
+    ("soccer", "Premier League", "soccer/eng.1"),
+    ("soccer", "Champions League", "soccer/uefa.champions"),
+    ("soccer", "Europa League", "soccer/uefa.europa"),
+    ("soccer", "League of Ireland", "soccer/irl.1"),
+    ("soccer", "FA Cup", "soccer/eng.fa"),
+    ("rugby", "Six Nations", "rugby/180659"),
+    ("rugby", "United Rugby Championship", "rugby/270557"),
+    ("rugby", "Champions Cup", "rugby/271937"),
+    ("golf", "PGA Tour", "golf/pga"),
+    ("golf", "DP World Tour", "golf/eur"),
+]
+
+
+def parse_espn(data, sport, competition):
+    """ESPN scoreboard JSON -> [{sport, competition, title, time, venue, state}]."""
+    out = []
+    for ev in (data or {}).get("events") or []:
+        comp = (ev.get("competitions") or [{}])[0]
+        teams = comp.get("competitors") or []
+        if len(teams) == 2 and all(isinstance(t.get("team"), dict) for t in teams):
+            home = next((t for t in teams if t.get("homeAway") == "home"), teams[0])
+            away = next((t for t in teams if t is not home), teams[1])
+            title = f"{home['team'].get('displayName', '?')} v {away['team'].get('displayName', '?')}"
+        else:
+            title = ev.get("name") or ev.get("shortName") or "?"
+        venue = (comp.get("venue") or {}).get("fullName") or ""
+        state = ((ev.get("status") or {}).get("type") or {}).get("state") or "pre"
+        if ev.get("date"):
+            out.append({"sport": sport, "competition": competition, "title": title, "time": ev["date"],
+                        "end": ev.get("endDate") or "", "venue": venue, "state": state})
+    return out
+
+
 METAR_URL = "https://aviationweather.gov/api/data/metar?ids={ids}&format=json"
 TILE_URL = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg"
 
@@ -364,6 +401,29 @@ class Lookup:
             result["route"] = self.route(cs)
         return result
 
+    def sports(self, days):
+        def one(src):
+            sport, comp, path = src
+            d0 = time.strftime("%Y%m%d", time.gmtime())
+            d1 = time.strftime("%Y%m%d", time.gmtime(time.time() + days * 86400))
+            return self._cached(("sport", path, d0, days),
+                                lambda: parse_espn(self._get_json(ESPN_URL.format(path=path, d0=d0, d1=d1)), sport, comp), ttl=1800)
+        results = list(self.pool.map(one, SPORT_SOURCES))
+        events = [e for r in results if r for e in r]
+        sources = [{"sport": s_[0], "competition": s_[1], "ok": r is not None} for s_, r in zip(SPORT_SOURCES, results)]
+        extra = HERE / "sports-extra.json"
+        if extra.exists():
+            try:
+                for e in json.loads(extra.read_text(encoding="utf-8")):
+                    if isinstance(e, dict) and e.get("time") and e.get("title"):
+                        events.append({"sport": str(e.get("sport", "other"))[:12], "competition": str(e.get("competition", ""))[:60],
+                                       "title": str(e["title"])[:80], "time": str(e["time"]), "end": str(e.get("end", "")),
+                                       "venue": str(e.get("venue", ""))[:60], "state": "pre", "manual": True})
+            except (OSError, ValueError) as err:
+                print(f"sports-extra.json not read: {err}", flush=True)
+        events.sort(key=lambda e: e["time"])
+        return {"events": events, "sources": sources, "extra_file": extra.exists()}
+
     def metar(self, ids):
         def fetch():
             data = self._get_json(METAR_URL.format(ids=",".join(ids)))
@@ -574,6 +634,14 @@ class Handler(SimpleHTTPRequestHandler):
             if self.args.no_lookups:
                 return self.send_json({"hex": hex_, "callsign": callsign, "aircraft": None, "route": None, "photo": None})
             return self.send_json(self.lookup.info(hex_.lstrip("~"), callsign))
+        if path == "/api/sports":
+            try:
+                days = max(1, min(21, int(urllib.parse.parse_qs(query).get("days", ["10"])[0])))
+            except ValueError:
+                days = 10
+            if self.args.no_lookups:
+                return self.send_json({"events": [], "sources": [], "extra_file": False})
+            return self.send_json(self.lookup.sports(days))
         if path == "/api/metar":
             ids = [i.strip().upper() for i in urllib.parse.parse_qs(query).get("ids", ["EINN,EIKN"])[0].split(",") if i.strip()]
             if not ids or len(ids) > 8 or not all(re.fullmatch(r"[A-Z]{4}", i) for i in ids):
