@@ -204,17 +204,21 @@ class Lookup:
         with urllib.request.urlopen(req, timeout=6) as r:
             return json.load(r)
 
+    RETRY_AFTER = 120  # a failed lookup (no internet yet, site busy) is tried again after 2 minutes
+
     def _cached(self, key, fn, ttl=TTL):
         with self.lock:
             hit = self.cache.get(key)
-            if hit and time.time() - hit[0] < ttl:
+            if hit and time.time() - hit[0] < (ttl if hit[2] else self.RETRY_AFTER):
                 return hit[1]
+        ok = True
         try:
             val = fn()
-        except Exception:
-            val = None
+        except Exception as e:  # keep the radar running; say why in the log (journalctl -u overhead-radar)
+            val, ok = None, False
+            print(f"lookup {key[0]} {key[1]} failed: {e}", flush=True)
         with self.lock:
-            self.cache[key] = (time.time(), val)
+            self.cache[key] = (time.time(), val, ok)
         return val
 
     def aircraft(self, hex_):
@@ -287,18 +291,46 @@ class Lookup:
 
 
 class Settings:
-    """Small JSON file holding system settings chosen on the screen (currently the look/theme)."""
+    """Small JSON file holding system settings chosen on the screen: the look and the screen position."""
 
     def __init__(self, path, default_theme):
         self.path = Path(path)
         self.default_theme = default_theme
         self.lock = threading.Lock()
 
-    def theme(self):
+    def _read(self):
         try:
-            return json.loads(self.path.read_text(encoding="utf-8")).get("theme")
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
-            return {"preset": self.default_theme, "font": None, "alt": None, "l": {}} if self.default_theme else None
+            return {}
+
+    def _write(self, key, value):
+        with self.lock:
+            data = self._read()
+            data[key] = value
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            tmp.replace(self.path)
+
+    def theme(self):
+        saved = self._read().get("theme")
+        if saved:
+            return saved
+        return {"preset": self.default_theme, "font": None, "alt": None, "l": {}} if self.default_theme else None
+
+    def screen(self):
+        return self._read().get("screen")
+
+    def save_screen(self, screen):
+        def num(key, lo, hi, default):
+            v = float(screen.get(key, default))
+            if v != v:  # NaN
+                raise ValueError(key)
+            return round(min(hi, max(lo, v)), 2)
+        clean = {"x": num("x", -15, 15, 0), "y": num("y", -15, 15, 0), "s": num("s", 0.8, 1.15, 1)}
+        self._write("screen", clean)
+        return clean
 
     def save_theme(self, theme):
         clean = {
@@ -310,10 +342,7 @@ class Settings:
         }
         if not re.fullmatch(r"[a-z]+", clean["preset"]):
             raise ValueError("bad preset")
-        with self.lock:
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"theme": clean}, indent=2), encoding="utf-8")
-            tmp.replace(self.path)
+        self._write("theme", clean)
         return clean
 
 
@@ -338,24 +367,27 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
-        if path != "/api/theme":
+        savers = {"/api/theme": ("theme", self.settings.save_theme), "/api/screen": ("screen", self.settings.save_screen)}
+        if path not in savers:
             self.send_error(404)
             return
+        key, save = savers[path]
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 4096:
                 raise ValueError("body too large")
-            saved = self.settings.save_theme(json.loads(self.rfile.read(length)))
+            saved = save(json.loads(self.rfile.read(length)))
         except (ValueError, AttributeError, TypeError) as e:
-            return self.send_json({"error": f"could not save theme: {e}"}, 400)
-        return self.send_json({"theme": saved})
+            return self.send_json({"error": f"could not save {key}: {e}"}, 400)
+        return self.send_json({key: saved})
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
         if path == "/api/config":
             return self.send_json({"name": self.args.name, "lat": self.args.lat, "lon": self.args.lon,
                                    "poll_seconds": 2 if self.args.source in ("readsb", "hybrid") else self.args.interval,
-                                   "source": self.args.source, "theme": self.settings.theme()})
+                                   "source": self.args.source, "theme": self.settings.theme(),
+                                   "screen": self.settings.screen()})
         if path == "/api/aircraft":
             q = urllib.parse.parse_qs(query)
             try:

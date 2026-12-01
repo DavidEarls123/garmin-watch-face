@@ -104,6 +104,16 @@ if [[ $RECEIVER -eq 1 ]]; then
     systemctl restart readsb || true
 fi
 
+step "Display"
+# The Waveshare 5" round screen shows the boot logo but goes black once Linux starts unless HDMI sound is off.
+CONFIG=/boot/firmware/config.txt
+if [[ -f $CONFIG ]] && grep -q '^dtoverlay=vc4-kms-v3d$' "$CONFIG"; then
+    sed -i 's/^dtoverlay=vc4-kms-v3d$/dtoverlay=vc4-kms-v3d,noaudio/' "$CONFIG"
+    echo "HDMI sound turned off (needed by the round screen); takes effect after a reboot"
+else
+    echo "Display settings already fine"
+fi
+
 step "Overhead Radar service ($SOURCE)"
 cat > /etc/systemd/system/overhead-radar.service <<EOF
 [Unit]

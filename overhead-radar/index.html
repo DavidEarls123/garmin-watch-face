@@ -20,6 +20,17 @@
   canvas { display: block; }
   button, input { font: inherit; }
   [hidden] { display: none !important; }
+  .cal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(60vmin, 300px); display: grid; gap: 8px; justify-items: center;
+         background: rgba(5,10,14,.86); border: 1px solid #2c5568; border-radius: 14px; padding: 12px; color: #e6f0f5; cursor: default;
+         font: clamp(11px, 2.5vmin, 14px)/1.35 'Inter', system-ui, sans-serif; text-align: center; }
+  .cal p { margin: 0; }
+  .cal button { background: #10242f; color: #e6f0f5; border: 1px solid #2c5568; border-radius: 10px; font: 600 1em 'Inter', system-ui, sans-serif; padding: 6px 12px; cursor: pointer; min-width: 44px; min-height: 36px; }
+  .cal button.primary { background: #2f7a8a; border-color: #3d97a9; }
+  .cal-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 36px); gap: 4px; }
+  .cal-pad [data-cal="up"] { grid-column: 2; grid-row: 1; } .cal-pad [data-cal="left"] { grid-column: 1; grid-row: 2; }
+  .cal-pad [data-cal="right"] { grid-column: 3; grid-row: 2; } .cal-pad [data-cal="down"] { grid-column: 2; grid-row: 3; }
+  .cal-row { display: flex; gap: 6px; }
+  .cal-val { font-size: .85em; color: #8aa0ab; }
   /* appearance studio: a column on the right of wide screens, a pop-up on the round display */
   body.studio { grid-template-columns: 1fr 360px; place-items: center; }
   .studio-panel { color: #dfe8ec; font: 14px/1.45 'Inter', system-ui, sans-serif; cursor: default; }
@@ -143,6 +154,7 @@
       <button type="button" id="c-pick">Pick on the map</button>
       <button type="button" id="c-here">Use my location</button>
       <button type="button" id="c-appearance">Appearance…</button>
+      <button type="button" id="c-screen">Screen position…</button>
     </div>
     <label class="check" for="c-keep"><input type="checkbox" id="c-keep" checked> Add to my places list</label>
     <div class="actions">
@@ -204,6 +216,24 @@
     <div class="d-credit" id="d-credit"></div>
     <div class="d-actions"><button type="button" id="d-track" class="primary">Track this flight</button></div>
   </div>
+</div>
+<div class="cal" id="cal" hidden role="dialog" aria-label="Screen position">
+  <p>Move the picture until the <b>white ring</b> sits on the edge of the glass all the way round.</p>
+  <div class="cal-pad">
+    <button type="button" data-cal="up" aria-label="Move up">▲</button>
+    <button type="button" data-cal="left" aria-label="Move left">◀</button>
+    <button type="button" data-cal="right" aria-label="Move right">▶</button>
+    <button type="button" data-cal="down" aria-label="Move down">▼</button>
+  </div>
+  <div class="cal-row">
+    <button type="button" data-cal="smaller">Smaller</button>
+    <button type="button" data-cal="bigger">Bigger</button>
+  </div>
+  <div class="cal-row">
+    <button type="button" data-cal="reset">Reset</button>
+    <button type="button" data-cal="done" class="primary">Done</button>
+  </div>
+  <p class="cal-val" id="cal-val"></p>
 </div>
 <aside class="studio-panel" id="studio" hidden aria-label="Appearance">
   <div class="studio-inner">
@@ -591,6 +621,13 @@
     if (typeof renderStudio === 'function') renderStudio();
     if (typeof renderLookChips === 'function') renderLookChips();
   }
+  // ---------- screen position (lines the picture up with the round glass) ----------
+  var CAL_KEY = 'overhead-radar-screen', cal = { x: 0, y: 0, s: 1 }, calibrating = false;
+  function cleanCal(c) {
+    if (!c || !isFinite(c.x) || !isFinite(c.y) || !isFinite(c.s)) return null;
+    return { x: Math.max(-15, Math.min(15, +c.x)), y: Math.max(-15, Math.min(15, +c.y)), s: Math.max(0.8, Math.min(1.15, +c.s)) };
+  }
+  try { var c0 = cleanCal(JSON.parse(localStorage.getItem(CAL_KEY) || 'null')); if (c0) cal = c0; } catch (e) { /* ignore */ }
   function fnt(px, bold) { return (bold ? F.bold : F.reg) + ' ' + px.toFixed(1) + 'px ' + F.stack; }
 
   // ---------- drawing ----------
@@ -612,6 +649,8 @@
     document.body.classList.toggle('studio-below', mode === 'below');
     S = mode === 'right' ? Math.min(window.innerWidth - STUDIO_W, window.innerHeight) : mode === 'below' ? window.innerWidth : Math.min(window.innerWidth, window.innerHeight);
     canvas.style.width = canvas.style.height = S + 'px';
+    // shift and resize the picture as set in Screen position (percent of the screen, and a scale)
+    canvas.style.transform = (cal.x || cal.y || cal.s !== 1) ? 'translate(' + (cal.x * S / 100).toFixed(1) + 'px,' + (cal.y * S / 100).toFixed(1) + 'px) scale(' + cal.s + ')' : '';
     canvas.width = canvas.height = Math.round(S * dpr);
     scanPattern = null;
   }
@@ -974,6 +1013,13 @@
       ctx.fillStyle = C.faint; ctx.font = fnt(u * 1.4, false);
       ctx.fillText('© OpenStreetMap', cx - R * 0.08, cy + R * 0.92);
     }
+    if (calibrating) {
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(3, u * 0.6);
+      ctx.beginPath(); ctx.arc(cx, cy, W / 2 - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#ff3b3b'; ctx.lineWidth = Math.max(2, u * 0.3);
+      ctx.beginPath(); ctx.arc(cx, cy, W / 2 - u * 2.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - u * 4, cy); ctx.lineTo(cx + u * 4, cy); ctx.moveTo(cx, cy - u * 4); ctx.lineTo(cx, cy + u * 4); ctx.stroke();
+    }
     if (picking) {
       ctx.fillStyle = C.card;
       roundRect(cx - R * 0.5, cy - R * 0.36, R, R * 0.14, u * 1.5); ctx.fill();
@@ -993,7 +1039,7 @@
   canvas.addEventListener('click', function (e) {
     if (!picking) {
       // tap a plane to open its details
-      var rc = canvas.getBoundingClientRect(), tx = e.clientX - rc.left, ty = e.clientY - rc.top, best = null, bestD = Math.max(22, S * 0.06);
+      var rc = canvas.getBoundingClientRect(), ks = S / rc.width, tx = (e.clientX - rc.left) * ks, ty = (e.clientY - rc.top) * ks, best = null, bestD = Math.max(22, S * 0.06);
       if (trackCardRect && tx >= trackCardRect[0] && tx <= trackCardRect[2] && ty >= trackCardRect[1] && ty <= trackCardRect[3]) { openProgress(); return; }
       hitTargets.forEach(function (h) { var d = Math.hypot(h.x - tx, h.y - ty); if (d < bestD) { bestD = d; best = h; } });
       if (best) openDetail(best.hex); else selectedHex = null;
@@ -1008,6 +1054,7 @@
   });
   document.addEventListener('keydown', function (e) {
     if (!panel.hidden) { if (e.key === 'Escape') closeSettings(); return; }
+    if (!calEl.hidden) { if (e.key === 'Escape') closeCal(); return; }
     if (!studio.hidden && studioMode() === 'none' && e.key === 'Escape') { closeStudio(); return; }
     if (!placesPanel.hidden) { if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') closePlaces(); return; }
     if (!detail.hidden) { if (e.key === 'Escape' || e.key === 'Enter') closeDetail(); return; }
@@ -1182,6 +1229,28 @@
   document.getElementById('studio-close').addEventListener('click', closeStudio);
   studio.addEventListener('click', function (e) { if (e.target === studio) closeStudio(); });
   document.getElementById('c-appearance').addEventListener('click', function () { closeSettings(); openStudio(); });
+
+  // ---------- screen position panel ----------
+  var calEl = document.getElementById('cal');
+  function showCal() { document.getElementById('cal-val').textContent = 'Shift ' + cal.x.toFixed(1) + '%, ' + cal.y.toFixed(1) + '% · size ' + Math.round(cal.s * 100) + '%'; }
+  function saveCal() {
+    try { localStorage.setItem(CAL_KEY, JSON.stringify(cal)); } catch (e) { /* ignore */ }
+    if (live) fetch('api/screen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cal) }).catch(function () { /* kept locally */ });
+  }
+  function openCal() { calibrating = true; calEl.hidden = false; showCal(); }
+  function closeCal() { calibrating = false; calEl.hidden = true; saveCal(); }
+  document.getElementById('c-screen').addEventListener('click', function () { closeSettings(); openCal(); });
+  calEl.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cal]'); if (!b) return;
+    var k = b.getAttribute('data-cal'), step = 0.5;
+    if (k === 'up') cal.y -= step; if (k === 'down') cal.y += step;
+    if (k === 'left') cal.x -= step; if (k === 'right') cal.x += step;
+    if (k === 'smaller') cal.s -= 0.01; if (k === 'bigger') cal.s += 0.01;
+    if (k === 'reset') cal = { x: 0, y: 0, s: 1 };
+    cal = cleanCal(cal) || { x: 0, y: 0, s: 1 };
+    if (k === 'done') { closeCal(); return; }
+    resize(); placeControls(); showCal();
+  });
 
   // ---------- flight details ----------
   var detail = document.getElementById('detail'), infoCache = new Map(), detailTimer = null, detailIdle = null;
@@ -1571,7 +1640,7 @@
   function placeControls() {
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
-      var el = document.getElementById(c[0]), r = S / 2 * 0.94 * c[2], a = c[1] * D2R;
+      var el = document.getElementById(c[0]), r = rc.width / 2 * 0.94 * c[2], a = c[1] * D2R;
       el.style.left = (ox + Math.sin(a) * r) + 'px';
       el.style.top = (oy - Math.cos(a) * r) + 'px';
     });
@@ -1596,6 +1665,8 @@
       buildGeo();
     }
     if (c.poll_seconds) CFG.pollMs = c.poll_seconds * 1000;
+    var sysCal = cleanCal(c.screen);
+    if (sysCal) { cal = sysCal; resize(); placeControls(); try { localStorage.setItem(CAL_KEY, JSON.stringify(cal)); } catch (e) { /* ignore */ } }
     var sysTheme = cleanTheme(c.theme);
     if (sysTheme && !themeFromUrl) { themeState = sysTheme; applyTheme(false); try { localStorage.setItem(THEME_KEY, JSON.stringify(themeState)); } catch (e) { /* ignore */ } }
     poll();
