@@ -245,8 +245,12 @@ class Feed:
             return c["list"]
         try:
             c["list"] = self._read(SOURCES[name].format(lat=lat, lon=lon, radius=self.args.radius))
+            if c["error"]:
+                print(f"traffic feed {name}: working again", flush=True)
             c["error"] = None
         except Exception as e:
+            if str(e) != c["error"]:   # say once why there are no planes (journalctl -u overhead-radar)
+                print(f"traffic feed {name} failed: {e}", flush=True)
             c["error"] = str(e)
             if c["key"] != key or c["list"] is None:
                 c["list"] = None
@@ -261,8 +265,12 @@ class Feed:
             return c["list"]
         try:
             c["list"] = self._read(self.args.readsb_url)
+            if c["error"]:
+                print("receiver: working again", flush=True)
             c["error"] = None
         except Exception as e:
+            if str(e) != c["error"]:
+                print(f"receiver ({self.args.readsb_url}) failed: {e}", flush=True)
             c["list"], c["error"] = None, str(e)
             if self.args.source == "readsb":
                 raise
