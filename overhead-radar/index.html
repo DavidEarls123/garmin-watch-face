@@ -29,8 +29,10 @@
   .panel > .sheet.sp-face { width: 100vmin; height: 100vmin; max-width: none; max-height: none; border-radius: 50%; border: 0; overflow: hidden;
     padding: 11vmin 15vmin 9vmin; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(circle, #0b1820 60%, #08131a); font-size: clamp(11px, 3.1vmin, 16px); }
   .sp-face h2 { text-align: center; }
-  .sp-face .chips { justify-content: center; max-width: 52vmin; margin: 0 auto; }
-  .sp-face .check { justify-content: center; font-size: .8em; }
+  .sp-bar { display: flex; gap: 6px; justify-content: center; }
+  .sp-face select { background: #10242f; color: var(--text); border: 1px solid #2c5568; border-radius: 999px; padding: 5px 10px; font: inherit; max-width: 46vmin; }
+  .sp-teams { display: grid; gap: 6px; padding: 8px; border: 1px solid #22313a; border-radius: 12px; background: #08151c; }
+  .sp-teams label { font-size: .8em; text-align: center; }
   .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
   .sp-face .sp-list::-webkit-scrollbar { display: none; }
@@ -253,8 +255,19 @@
 <div class="panel sp-panel" id="sports" hidden>
   <div class="sheet sp-face" role="region" aria-label="Upcoming sport">
     <h2>Upcoming sport</h2>
-    <div class="chips" id="sp-filter"></div>
-    <label class="check" for="sp-mine"><input type="checkbox" id="sp-mine"> My teams only</label>
+    <div class="sp-bar">
+      <select id="sp-filter" aria-label="Show">
+        <option value="all">All sport</option><option value="mine">My teams</option>
+        <option value="soccer">Soccer</option><option value="golf">Golf</option><option value="rugby">Rugby</option>
+        <option value="gaa">GAA</option><option value="racing">Horse racing</option>
+      </select>
+      <button type="button" id="sp-edit">✎ Edit teams</button>
+    </div>
+    <div class="sp-teams" id="sp-teams" hidden>
+      <label for="sp-teams-in">Your teams, separated by commas</label>
+      <input id="sp-teams-in" type="text" autocomplete="off" spellcheck="false" placeholder="Man Utd, Ireland, Connacht, Galway">
+      <div class="sp-bar"><button type="button" id="sp-teams-cancel">Cancel</button><button type="button" class="primary" id="sp-teams-save">Save</button></div>
+    </div>
     <div class="sp-list" id="sp-list"></div>
     <p class="fine" id="sp-note"></p>
   </div>
@@ -1648,9 +1661,15 @@
 
   // ---------- upcoming sport ----------
   var SPORTS = [['soccer', 'Soccer', '#4da3ff'], ['golf', 'Golf', '#8be04e'], ['rugby', 'Rugby', '#ffb547'], ['gaa', 'GAA', '#2fbf71'], ['racing', 'Racing', '#c77dff']];
-  var MY_TEAMS = ['manchester united', 'man utd', 'ireland', 'connacht', 'galway'];
-  var SP_KEY = 'overhead-radar-sports', spState = { on: [], mine: false }, spData = null, spAt = 0, spSample = false;
-  try { var sp0 = JSON.parse(localStorage.getItem(SP_KEY) || 'null'); if (sp0) spState = { on: Array.isArray(sp0.on) ? sp0.on : [], mine: !!sp0.mine }; } catch (e) { /* ignore */ }
+  var TEAM_ALIASES = { 'man utd': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', 'spurs': 'tottenham', 'wolves': 'wolverhampton', 'newcastle utd': 'newcastle united' };
+  var SP_KEY = 'overhead-radar-sports', spState = { show: 'all', teams: ['Man Utd', 'Ireland', 'Connacht', 'Galway'] }, spData = null, spAt = 0, spSample = false;
+  try {
+    var sp0 = JSON.parse(localStorage.getItem(SP_KEY) || 'null');
+    if (sp0) {
+      if (typeof sp0.show === 'string') spState.show = sp0.show; else if (sp0.mine) spState.show = 'mine';
+      if (Array.isArray(sp0.teams)) spState.teams = sp0.teams.filter(function (t) { return typeof t === 'string' && t.trim(); });
+    }
+  } catch (e) { /* ignore */ }
   var sportsPanel = document.getElementById('sports');
   function sampleSports() {
     var day = function (d, h, m) { var t = new Date(); t.setDate(t.getDate() + d); t.setHours(h, m || 0, 0, 0); return t.toISOString(); };
@@ -1670,32 +1689,21 @@
     document.getElementById('sp-note').textContent = 'Loading fixtures…';
     fetchJSON('api/sports?days=14').then(function (j) { spData = j; spAt = Date.now(); spSample = false; }).catch(function () { /* show what we have */ }).then(renderSports);
   }
-  function isMine(e) { var t = (e.title || '').toLowerCase(); return MY_TEAMS.some(function (m) { return t.indexOf(m) >= 0; }); }
+  function isMine(e) {
+    var t = (e.title || '').toLowerCase();
+    return spState.teams.some(function (m) { m = m.trim().toLowerCase(); m = TEAM_ALIASES[m] || m; return m.length >= 3 && t.indexOf(m) >= 0; });
+  }
   function renderSports() {
-    var box = document.getElementById('sp-filter'); box.innerHTML = '';
-    var allOn = !spState.on.length;
-    var mk = function (id, label, colour, on, fn) {
-      var b = el('button', { type: 'button', 'aria-pressed': String(on) });
-      if (colour) b.appendChild(el('span', { class: 'sp-dot', style: 'background:' + colour }));
-      b.appendChild(document.createTextNode(label)); b.addEventListener('click', fn); box.appendChild(b);
-    };
-    mk('all', 'All', '', allOn, function () { spState.on = []; saveSp(); renderSports(); });
-    SPORTS.forEach(function (sp) {
-      mk(sp[0], sp[1], sp[2], spState.on.indexOf(sp[0]) >= 0, function () {
-        var i = spState.on.indexOf(sp[0]); if (i >= 0) spState.on.splice(i, 1); else spState.on.push(sp[0]);
-        if (spState.on.length === SPORTS.length) spState.on = [];
-        saveSp(); renderSports();
-      });
-    });
-    document.getElementById('sp-mine').checked = spState.mine;
+    var show = spState.show, sel = document.getElementById('sp-filter');
+    sel.value = show; if (sel.value !== show) { show = spState.show = 'all'; sel.value = 'all'; }
     var list = document.getElementById('sp-list'); list.innerHTML = '';
     var now = Date.now(), evs = ((spData && spData.events) || []).filter(function (e) {
       var t = Date.parse(e.time), end = e.end ? Date.parse(e.end) : t + 3 * 3600000;
       if (!(end > now)) return false;
-      if (!allOn && spState.on.indexOf(e.sport) < 0) return false;
-      if (spState.mine && !isMine(e)) return false;
+      if (show === 'mine') return isMine(e);
+      if (show !== 'all' && e.sport !== show) return false;
       return true;
-    });
+    }).sort(function (a, b) { return Math.max(Date.parse(a.time), now) - Math.max(Date.parse(b.time), now); });
     var lastDay = '', colour = {}; SPORTS.forEach(function (sp) { colour[sp[0]] = sp[2]; });
     var dayName = function (t) {
       var d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
@@ -1715,8 +1723,8 @@
       txt.appendChild(sm); row.appendChild(txt); list.appendChild(row);
     });
     var notes = [];
-    if (!evs.length) notes.push(spData ? 'Nothing coming up for this filter in the next two weeks.' : 'Fixtures could not be loaded (no internet?).');
-    var wantsManual = allOn || spState.on.indexOf('gaa') >= 0 || spState.on.indexOf('racing') >= 0;
+    if (!evs.length) notes.push(!spData ? 'Fixtures could not be loaded (no internet?).' : show === 'mine' ? (spState.teams.length ? 'No games for ' + spState.teams.join(', ') + ' in the next two weeks.' : 'No teams set. Tap Edit teams to add some.') : 'Nothing coming up in the next two weeks.');
+    var wantsManual = show === 'gaa' || show === 'racing';
     if (wantsManual && !spSample) notes.push('GAA and horse racing come from your own list (sports-extra.json on the Pi); there is no free live feed for them yet.');
     if (spSample) notes.push('Sample fixtures: the online demo has no live sport.');
     if (!spSample && spData) notes.push('Tap the plane to go back to the radar.');
@@ -1736,7 +1744,19 @@
   }
   function openSports() { setSportMode(sportsPanel.hidden); }
   sportsBtn.addEventListener('click', openSports);
-  document.getElementById('sp-mine').addEventListener('change', function (e) { spState.mine = e.target.checked; saveSp(); renderSports(); });
+  document.getElementById('sp-filter').addEventListener('change', function (e) { spState.show = e.target.value; saveSp(); renderSports(); document.getElementById('sp-list').scrollTop = 0; });
+  var teamsBox = document.getElementById('sp-teams'), teamsIn = document.getElementById('sp-teams-in');
+  document.getElementById('sp-edit').addEventListener('click', function () {
+    teamsBox.hidden = !teamsBox.hidden;
+    if (!teamsBox.hidden) { teamsIn.value = spState.teams.join(', '); teamsIn.focus(); }
+  });
+  document.getElementById('sp-teams-cancel').addEventListener('click', function () { teamsBox.hidden = true; });
+  function saveTeams() {
+    spState.teams = teamsIn.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+    teamsBox.hidden = true; saveSp(); renderSports();
+  }
+  document.getElementById('sp-teams-save').addEventListener('click', saveTeams);
+  teamsIn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') saveTeams(); if (e.key === 'Escape') teamsBox.hidden = true; });
 
   // ---------- screen position panel ----------
   var calEl = document.getElementById('cal');
@@ -2184,7 +2204,7 @@
   });
 
   // controls sit just inside the scope edge: zoom at 4 and 8 o'clock, places and settings either side of the nearest card
-  var CONTROLS = [['zoom-out', 248, 0.84], ['zoom-in', 112, 0.84], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 304, 0.84]];
+  var CONTROLS = [['zoom-out', 248, 0.84], ['zoom-in', 112, 0.84], ['places-btn', 226, 0.86], ['gear', 134, 0.86], ['sports-btn', 298, 0.93]];
   function placeControls() {
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
