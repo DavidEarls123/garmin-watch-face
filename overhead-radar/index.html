@@ -29,7 +29,8 @@
   .panel > .sheet.sp-face { width: 100vmin; height: 100vmin; max-width: none; max-height: none; border-radius: 50%; border: 0; overflow: hidden;
     padding: 11vmin 15vmin 9vmin; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(circle, #0b1820 60%, #08131a); font-size: clamp(11px, 3.1vmin, 16px); }
   .sp-face h2 { text-align: center; }
-  .sp-bar { display: flex; gap: 6px; justify-content: center; }
+  .sp-bar { display: flex; gap: 6px; justify-content: center; align-items: center; }
+  .sp-slot { flex: none; width: 9vmin; height: 9vmin; max-width: 48px; max-height: 48px; min-width: 34px; min-height: 34px; }
   .sp-face select { background: #10242f; color: var(--text); border: 1px solid #2c5568; border-radius: 999px; padding: 5px 10px; font: inherit; max-width: 46vmin; }
   .sp-teams { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
   .sp-face.editing .sp-list, .sp-face.editing .fine, .sp-face.editing #sp-filter { display: none; }
@@ -42,7 +43,7 @@
   .sp-face .sp-kb button { border-radius: 6px; padding: 5px 0; font-size: .85em; }
   .sp-face .sp-kb .k6 { grid-column: span 6; }
   .sp-face .sp-kb .k4 { grid-column: span 4; }
-  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin; margin-top: 9vmin;
+  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
   .sp-face .sp-list::-webkit-scrollbar { display: none; }
   .sp-face .fine { text-align: center; padding: 0 4vmin; }
@@ -264,7 +265,8 @@
 <div class="panel sp-panel" id="sports" hidden>
   <div class="sheet sp-face" role="region" aria-label="Upcoming sport">
     <h2>Upcoming sport</h2>
-    <div class="sp-bar">
+    <div class="sp-bar sp-top">
+      <span class="sp-slot" id="sp-slot" aria-hidden="true"></span>
       <select id="sp-filter" aria-label="Show">
         <option value="all">All sport</option><option value="mine">My teams</option>
         <option value="soccer">Soccer</option><option value="golf">Golf</option><option value="rugby">Rugby</option>
@@ -464,7 +466,7 @@
       if (!p) { p = { trail: [] }; planes.set(a.hex, p); }
       var last = p.trail[p.trail.length - 1];
       if (!last || Math.hypot(last[0] - xy[0], last[1] - xy[1]) > 0.15) {
-        p.trail.push(xy);
+        p.trail.push([xy[0], xy[1], Date.now()]);
         if (p.trail.length > 40) p.trail.shift();
       }
       p.hex = a.hex;
@@ -1082,10 +1084,14 @@
     }
     list.forEach(function (o) {
       var p = o.p, col = planeColor(p), emerg = isEmergency(p.squawk);
-      if (L.trails && p.trail.length > 1) {
-        ctx.lineWidth = Math.max(1, u * 0.25);
+      if (L.trails && p.trail.length > 1 && !isTracked(p)) {
+        // a brief, faint tail: only the last ~40 s, fading out
+        ctx.lineWidth = Math.max(1, u * 0.2);
+        var tNow = Date.now(), TAIL = 40000;
         for (var i = 1; i < p.trail.length; i++) {
-          ctx.strokeStyle = withAlpha(col, 0.08 + 0.4 * i / p.trail.length);
+          var age = tNow - (p.trail[i - 1][2] || 0);
+          if (age > TAIL) continue;
+          ctx.strokeStyle = withAlpha(col, 0.22 * (1 - age / TAIL));
           ctx.beginPath();
           ctx.moveTo(cx + p.trail[i - 1][0] * k, cy - p.trail[i - 1][1] * k);
           ctx.lineTo(cx + p.trail[i][0] * k, cy - p.trail[i][1] * k);
@@ -2267,6 +2273,12 @@
       var el = document.getElementById(c[0]), r = rc.width / 2 * 0.94 * c[2], a = c[1] * D2R;
       var sportOn = document.body.classList.contains('sport-mode');
       el.hidden = c[0] !== 'sports-btn' && (sportOn || (display.mode === 'weather' && c[0] !== 'gear'));
+      if (sportOn && c[0] === 'sports-btn') {
+        var sr = document.getElementById('sp-slot').getBoundingClientRect();
+        el.style.left = (sr.left + window.scrollX + sr.width / 2) + 'px';
+        el.style.top = (sr.top + window.scrollY + sr.height / 2) + 'px';
+        return;
+      }
       el.style.left = (ox + Math.sin(a) * r) + 'px';
       el.style.top = (oy - Math.cos(a) * r) + 'px';
     });
