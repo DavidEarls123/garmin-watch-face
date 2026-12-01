@@ -352,6 +352,12 @@ class Handler(SimpleHTTPRequestHandler):
     feed = None
     args = None
 
+    def end_headers(self):
+        # always fetch the newest page, map and fonts after an update instead of an old browser copy
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def log_message(self, fmt, *a):  # keep the console quiet apart from errors
         if self.args.verbose:
             super().log_message(fmt, *a)
