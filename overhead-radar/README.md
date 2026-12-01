@@ -75,7 +75,7 @@ With an online source, the server fetches traffic around whichever centre the sc
 
 ## Upcoming sport
 
-The small trophy button (top left, or press `P`) switches the whole screen to a sport page listing the next two weeks, grouped by day. The trophy turns into a plane; tap it to go back to the radar. Use the drop-down to show All sport, My teams, or one sport. Tap **✎ Edit teams** to type your teams, separated by commas (it starts with Man Utd, Ireland, Connacht, Galway). Games with your teams are highlighted in orange. The screen remembers your choices.
+The small trophy button (top left, or press `P`) switches the whole screen to a sport page listing the next two weeks, grouped by day. The trophy turns into a plane; tap it to go back to the radar. Use the drop-down to show All sport, My teams, or one sport. Tap **✎ Edit teams** to choose your teams: tap them in the list, or tap the box to type another on the built-in keyboard (it starts with Man Utd, Ireland, Connacht, Galway). Games with your teams are highlighted in orange. The teams and the filter are saved on the radar server (`settings.json`), like the look.
 
 - **Soccer, rugby and golf** are live from ESPN's public scoreboard feed (Premier League, Champions League, Europa League, League of Ireland, FA Cup, Six Nations, URC, Champions Cup, PGA Tour, DP World Tour). It's an unofficial feed, so a competition can drop out without warning; the server refreshes it every 30 minutes.
 - **GAA and horse racing** have no free live feed, so they come from your own list. Copy `sports-extra.example.json` to `sports-extra.json` (next to `server.py`) and add fixtures like this:

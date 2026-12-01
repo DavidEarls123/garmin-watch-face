@@ -31,8 +31,17 @@
   .sp-face h2 { text-align: center; }
   .sp-bar { display: flex; gap: 6px; justify-content: center; }
   .sp-face select { background: #10242f; color: var(--text); border: 1px solid #2c5568; border-radius: 999px; padding: 5px 10px; font: inherit; max-width: 46vmin; }
-  .sp-teams { display: grid; gap: 6px; padding: 8px; border: 1px solid #22313a; border-radius: 12px; background: #08151c; }
-  .sp-teams label { font-size: .8em; text-align: center; }
+  .sp-teams { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+  .sp-face.editing .sp-list, .sp-face.editing .fine, .sp-face.editing #sp-filter { display: none; }
+  .sp-hint { margin: 0; text-align: center; font-size: .8em; color: var(--muted); }
+  .sp-face .sp-pick { flex: 1; min-height: 0; overflow-y: auto; align-content: flex-start; justify-content: center; font-size: .85em; scrollbar-width: none; }
+  .sp-face .sp-pick button { padding: 4px 9px; }
+  .sp-face .sp-pick button[aria-pressed="true"] { border-color: #ffb547; color: #ffb547; }
+  .sp-teams input { width: 40vmin; }
+  .sp-kb { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; padding-bottom: 2vmin; }
+  .sp-face .sp-kb button { border-radius: 6px; padding: 5px 0; font-size: .85em; }
+  .sp-face .sp-kb .k6 { grid-column: span 6; }
+  .sp-face .sp-kb .k4 { grid-column: span 4; }
   .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
     -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
   .sp-face .sp-list::-webkit-scrollbar { display: none; }
@@ -264,8 +273,10 @@
       <button type="button" id="sp-edit">✎ Edit teams</button>
     </div>
     <div class="sp-teams" id="sp-teams" hidden>
-      <label for="sp-teams-in">Your teams, separated by commas</label>
-      <input id="sp-teams-in" type="text" autocomplete="off" spellcheck="false" placeholder="Man Utd, Ireland, Connacht, Galway">
+      <p class="sp-hint">Tap your teams. Not listed? Tap the box below to type it.</p>
+      <div class="chips sp-pick" id="sp-pick"></div>
+      <div class="sp-bar"><input id="sp-teams-in" type="text" autocomplete="off" spellcheck="false" placeholder="Another team" aria-label="Another team"><button type="button" id="sp-add">Add</button></div>
+      <div class="sp-kb" id="sp-kb"></div>
       <div class="sp-bar"><button type="button" id="sp-teams-cancel">Cancel</button><button type="button" class="primary" id="sp-teams-save">Save</button></div>
     </div>
     <div class="sp-list" id="sp-list"></div>
@@ -1671,6 +1682,9 @@
     }
   } catch (e) { /* ignore */ }
   var sportsPanel = document.getElementById('sports');
+  var POPULAR_TEAMS = ['Man Utd', 'Liverpool', 'Arsenal', 'Chelsea', 'Man City', 'Spurs', 'Newcastle', 'Aston Villa', 'Celtic', 'Rangers',
+    'Ireland', 'Galway United', 'Shamrock Rovers', 'Bohemians', 'Shelbourne', 'Derry City', 'Sligo Rovers', 'Dundalk',
+    'Connacht', 'Munster', 'Leinster', 'Ulster', 'Galway', 'Mayo', 'Dublin', 'Kerry', 'Kilkenny', 'Limerick', 'Clare', 'Tipperary', 'Cork'];
   function sampleSports() {
     var day = function (d, h, m) { var t = new Date(); t.setDate(t.getDate() + d); t.setHours(h, m || 0, 0, 0); return t.toISOString(); };
     return [
@@ -1730,7 +1744,10 @@
     if (!spSample && spData) notes.push('Tap the plane to go back to the radar.');
     document.getElementById('sp-note').textContent = notes.join(' ');
   }
-  function saveSp() { try { localStorage.setItem(SP_KEY, JSON.stringify(spState)); } catch (e) { /* ignore */ } }
+  function saveSp() {
+    try { localStorage.setItem(SP_KEY, JSON.stringify(spState)); } catch (e) { /* ignore */ }
+    if (live) fetch('api/sport', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spState) }).catch(function () { /* kept locally */ });
+  }
   var sportsBtn = document.getElementById('sports-btn'), trophySvg = sportsBtn.innerHTML;
   var planeSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
   function setSportMode(on) {
@@ -1745,18 +1762,57 @@
   function openSports() { setSportMode(sportsPanel.hidden); }
   sportsBtn.addEventListener('click', openSports);
   document.getElementById('sp-filter').addEventListener('change', function (e) { spState.show = e.target.value; saveSp(); renderSports(); document.getElementById('sp-list').scrollTop = 0; });
-  var teamsBox = document.getElementById('sp-teams'), teamsIn = document.getElementById('sp-teams-in');
-  document.getElementById('sp-edit').addEventListener('click', function () {
-    teamsBox.hidden = !teamsBox.hidden;
-    if (!teamsBox.hidden) { teamsIn.value = spState.teams.join(', '); teamsIn.focus(); }
-  });
-  document.getElementById('sp-teams-cancel').addEventListener('click', function () { teamsBox.hidden = true; });
-  function saveTeams() {
-    spState.teams = teamsIn.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
-    teamsBox.hidden = true; saveSp(); renderSports();
+  // My teams editor: tap chips, or type another name on the built-in keyboard (the Pi has no keyboard)
+  var teamsBox = document.getElementById('sp-teams'), teamsIn = document.getElementById('sp-teams-in'), spFace = sportsPanel.querySelector('.sp-face');
+  var draftTeams = [], editBtn = document.getElementById('sp-edit');
+  function sameTeam(a, b) { return a.trim().toLowerCase() === b.trim().toLowerCase(); }
+  function renderPick() {
+    var box = document.getElementById('sp-pick'); box.innerHTML = '';
+    var names = POPULAR_TEAMS.slice();
+    draftTeams.concat(spState.teams).forEach(function (t) { if (!names.some(function (n) { return sameTeam(n, t); })) names.unshift(t); });
+    names.forEach(function (n) {
+      var on = draftTeams.some(function (t) { return sameTeam(t, n); });
+      var b = el('button', { type: 'button', 'aria-pressed': String(on) }, n);
+      b.addEventListener('click', function () {
+        if (on) draftTeams = draftTeams.filter(function (t) { return !sameTeam(t, n); }); else draftTeams.push(n);
+        renderPick();
+      });
+      box.appendChild(b);
+    });
   }
-  document.getElementById('sp-teams-save').addEventListener('click', saveTeams);
-  teamsIn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') saveTeams(); if (e.key === 'Escape') teamsBox.hidden = true; });
+  function setEditing(on) {
+    teamsBox.hidden = !on; spFace.classList.toggle('editing', on);
+    editBtn.hidden = on; spFace.querySelector('h2').textContent = on ? 'My teams' : 'Upcoming sport';
+    document.getElementById('sp-kb').hidden = true;
+    if (on) { draftTeams = spState.teams.slice(); teamsIn.value = ''; renderPick(); }
+  }
+  function addTyped() {
+    var v = teamsIn.value.trim(); if (!v) return;
+    if (!draftTeams.some(function (t) { return sameTeam(t, v); })) draftTeams.push(v);
+    teamsIn.value = ''; renderPick();
+  }
+  (function buildKeyboard() {
+    var kb = document.getElementById('sp-kb');
+    'QWERTYUIOPASDFGHJKL\'ZXCVBNM-.'.split('').concat(['⌫', 'Space', 'Add']).forEach(function (k) {
+      var b = el('button', { type: 'button', class: k === 'Space' ? 'k6' : k === 'Add' ? 'k4' : '' }, k === 'Add' ? 'Add ↵' : k);
+      b.addEventListener('click', function () {
+        var v = teamsIn.value;
+        if (k === '⌫') teamsIn.value = v.slice(0, -1);
+        else if (k === 'Space') teamsIn.value = v + ' ';
+        else if (k === 'Add') addTyped();
+        else teamsIn.value = v + (v === '' || v.slice(-1) === ' ' ? k : k.toLowerCase());
+      });
+      kb.appendChild(b);
+    });
+  })();
+  editBtn.addEventListener('click', function () { setEditing(true); });
+  teamsIn.addEventListener('focus', function () { document.getElementById('sp-kb').hidden = false; });
+  document.getElementById('sp-add').addEventListener('click', addTyped);
+  document.getElementById('sp-teams-cancel').addEventListener('click', function () { setEditing(false); });
+  document.getElementById('sp-teams-save').addEventListener('click', function () {
+    addTyped(); spState.teams = draftTeams.slice(); setEditing(false); saveSp(); renderSports();
+  });
+  teamsIn.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') addTyped(); if (e.key === 'Escape') setEditing(false); });
 
   // ---------- screen position panel ----------
   var calEl = document.getElementById('cal');
@@ -2235,6 +2291,10 @@
       buildGeo();
     }
     if (c.poll_seconds) CFG.pollMs = c.poll_seconds * 1000;
+    if (c.sport && Array.isArray(c.sport.teams)) {
+      spState = { show: typeof c.sport.show === 'string' ? c.sport.show : 'all', teams: c.sport.teams.filter(function (t) { return typeof t === 'string'; }) };
+      try { localStorage.setItem(SP_KEY, JSON.stringify(spState)); } catch (e) { /* ignore */ }
+    }
     if (c.display && (c.display.mode === 'radar' || c.display.mode === 'weather')) {
       display = { mode: c.display.mode, station: c.display.station === 'auto' ? 'auto' : String(c.display.station || 'auto').toUpperCase() };
       try { localStorage.setItem(DISPLAY_KEY, JSON.stringify(display)); } catch (e) { /* ignore */ }

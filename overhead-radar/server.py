@@ -501,6 +501,16 @@ class Settings:
         self._write("display", clean)
         return clean
 
+    def sport(self):
+        return self._read().get("sport")
+
+    def save_sport(self, d):
+        show = d.get("show") if d.get("show") in ("all", "mine", "soccer", "golf", "rugby", "gaa", "racing") else "all"
+        teams = [str(t).strip()[:40] for t in (d.get("teams") or []) if str(t).strip()][:40]
+        clean = {"show": show, "teams": teams}
+        self._write("sport", clean)
+        return clean
+
     def screen(self):
         return self._read().get("screen")
 
@@ -590,7 +600,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         savers = {"/api/theme": ("theme", self.settings.save_theme), "/api/screen": ("screen", self.settings.save_screen),
-                  "/api/display": ("display", self.settings.save_display)}
+                  "/api/display": ("display", self.settings.save_display), "/api/sport": ("sport", self.settings.save_sport)}
         if path not in savers:
             self.send_error(404)
             return
@@ -610,7 +620,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json({"name": self.args.name, "lat": self.args.lat, "lon": self.args.lon,
                                    "poll_seconds": 2 if self.args.source in ("readsb", "hybrid") else self.args.interval,
                                    "source": self.args.source, "theme": self.settings.theme(),
-                                   "screen": self.settings.screen(), "display": self.settings.display()})
+                                   "screen": self.settings.screen(), "display": self.settings.display(),
+                                   "sport": self.settings.sport()})
         if path == "/api/aircraft":
             q = urllib.parse.parse_qs(query)
             try:
