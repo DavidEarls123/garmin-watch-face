@@ -126,6 +126,19 @@ systemctl restart overhead-radar
 
 if [[ $KIOSK -eq 1 ]]; then
     step "Full-screen start at login"
+    # Raspberry Pi OS Lite has no desktop: add a minimal one (labwc) that logs in automatically
+    # on the screen and opens only the radar.
+    if ! command -v labwc >/dev/null && ! command -v wayfire >/dev/null; then
+        echo "No desktop found (Raspberry Pi OS Lite): installing a minimal display for the radar"
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends labwc fonts-dejavu-core
+        if command -v raspi-config >/dev/null; then
+            raspi-config nonint do_boot_behaviour B2 || true   # console autologin on the screen
+        fi
+        PROFILE="$RUN_HOME/.profile"
+        touch "$PROFILE"; chown "$RUN_USER:$RUN_USER" "$PROFILE"
+        # shellcheck disable=SC2016  # expanded at login, not now
+        grep -q 'exec labwc' "$PROFILE" || echo 'if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then exec labwc; fi' >> "$PROFILE"
+    fi
     LINE="$BROWSER --kiosk --force-device-scale-factor=$SCALE --noerrdialogs --disable-infobars --password-store=basic --check-for-update-interval=31536000 http://localhost:8000 &"
     # labwc (current Raspberry Pi OS desktop)
     install -d -o "$RUN_USER" -g "$RUN_USER" "$RUN_HOME/.config/labwc"
