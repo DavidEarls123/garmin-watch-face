@@ -45,6 +45,8 @@ python3 server.py --source airplaneslive
 python3 server.py --source readsb --readsb-url http://localhost:8080/data/aircraft.json
 ```
 
+If the chosen network refuses or fails (for example adsb.lol answering 429, "too many requests"), the server leaves it alone for a while and uses the other free network meanwhile, then switches back. `journalctl -u overhead-radar` shows which one is in use.
+
 ### Options
 
 | Option | Default | |

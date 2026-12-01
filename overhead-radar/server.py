@@ -216,7 +216,8 @@ class Feed:
     def __init__(self, args):
         self.args = args
         self.lock = threading.Lock()
-        self.online = {"key": None, "at": 0.0, "list": None, "error": None}
+        self.online = {"key": None, "at": 0.0, "list": None, "error": None, "used": None}
+        self.nets = {}   # per network: when to try again after a failure
         self.local = {"at": 0.0, "list": None, "error": None}
 
     @staticmethod
@@ -239,25 +240,45 @@ class Feed:
         return aircraft
 
     def _online(self, lat, lon):
-        name = self.args.online if self.args.source == "hybrid" else self.args.source
-        c, key = self.online, (name, lat, lon)
+        """Traffic from the chosen network. If it refuses (e.g. 429 'too many requests') or fails, leave it alone
+        for a while (as long as it asks, or 30 s doubling up to 10 min) and use the other free network meanwhile."""
+        first = self.args.online if self.args.source == "hybrid" else self.args.source
+        c, key = self.online, (lat, lon)
         if c["list"] is not None and c["key"] == key and time.time() - c["at"] < self.args.interval:
             return c["list"]
-        try:
-            c["list"] = self._read(SOURCES[name].format(lat=lat, lon=lon, radius=self.args.radius))
-            if c["error"]:
-                print(f"traffic feed {name}: working again", flush=True)
-            c["error"] = None
-        except Exception as e:
-            if str(e) != c["error"]:   # say once why there are no planes (journalctl -u overhead-radar)
-                print(f"traffic feed {name} failed: {e}", flush=True)
-            c["error"] = str(e)
-            if c["key"] != key or c["list"] is None:
-                c["list"] = None
+        if c["error"] and c["key"] == key and time.time() - c["at"] < self.args.interval:
             if self.args.source != "hybrid":
-                raise
-        c["key"], c["at"] = key, time.time()
-        return c["list"] or []
+                raise RuntimeError(c["error"])
+            return []
+        errors = []
+        for name in [first] + [n for n in SOURCES if n != first]:
+            st = self.nets.setdefault(name, {"retry_at": 0.0, "fails": 0})
+            if time.time() < st["retry_at"]:
+                errors.append(f"{name}: resting until {time.strftime('%H:%M:%S', time.localtime(st['retry_at']))}")
+                continue
+            try:
+                c["list"] = self._read(SOURCES[name].format(lat=lat, lon=lon, radius=self.args.radius))
+            except Exception as e:
+                st["fails"] += 1
+                wait = min(600, 30 * 2 ** (st["fails"] - 1))
+                if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                    try:
+                        wait = max(wait, min(3600, int(e.headers.get("Retry-After") or 0)))
+                    except ValueError:
+                        pass
+                st["retry_at"] = time.time() + wait
+                print(f"traffic feed {name} failed: {e}; trying it again in {wait} s", flush=True)
+                errors.append(f"{name}: {e}")
+                continue
+            if st["fails"] or c.get("used") != name:
+                print(f"traffic feed: using {name}", flush=True)
+            st["fails"] = 0
+            c["error"], c["used"], c["key"], c["at"] = None, name, key, time.time()
+            return c["list"]
+        c["error"], c["list"], c["key"], c["at"] = "; ".join(errors), None, key, time.time()
+        if self.args.source != "hybrid":
+            raise RuntimeError(c["error"])
+        return []
 
     def _local(self):
         c = self.local
@@ -302,13 +323,13 @@ class Feed:
                 if self.local["error"] is None:
                     parts.append("receiver")
                 if self.online["error"] is None:
-                    parts.append(self.args.online)
+                    parts.append(self.online["used"] or self.args.online)
                 label = "+".join(parts) or "no feed"
                 if not parts:
                     raise RuntimeError(f"receiver: {self.local['error']}; online: {self.online['error']}")
             else:
                 aircraft = [dict(a, via="network") for a in self._online(lat, lon)]
-                label = src
+                label = self.online["used"] or src
             return {"source": label, "now": time.time(), "aircraft": aircraft,
                     "receiver_count": sum(1 for a in aircraft if a.get("via") == "receiver")}
 
