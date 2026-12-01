@@ -24,6 +24,17 @@
          background: rgba(5,10,14,.86); border: 1px solid #2c5568; border-radius: 14px; padding: 12px; color: #e6f0f5; cursor: default;
          font: clamp(11px, 2.5vmin, 14px)/1.35 'Inter', system-ui, sans-serif; text-align: center; }
   .cal p { margin: 0; }
+  .sp-panel { background: var(--bg); z-index: 4; }
+  body.sport-mode #sports-btn { z-index: 7; }
+  .panel > .sheet.sp-face { width: 100vmin; height: 100vmin; max-width: none; max-height: none; border-radius: 50%; border: 0; overflow: hidden;
+    padding: 11vmin 15vmin 9vmin; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(circle, #0b1820 60%, #08131a); font-size: clamp(11px, 3.1vmin, 16px); }
+  .sp-face h2 { text-align: center; }
+  .sp-face .chips { justify-content: center; max-width: 52vmin; margin: 0 auto; }
+  .sp-face .check { justify-content: center; font-size: .8em; }
+  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
+    -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
+  .sp-face .sp-list::-webkit-scrollbar { display: none; }
+  .sp-face .fine { text-align: center; padding: 0 4vmin; }
   .sp-list { display: grid; gap: 2px; }
   .sp-day { margin: 8px 0 2px; font: 600 .75em/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8aa0ab; }
   .sp-row { display: grid; grid-template-columns: 3.6em 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid #1b2a33; align-items: start; }
@@ -239,11 +250,11 @@
     <p class="fine">Works while the aircraft is airborne and broadcasting ADS-B. Some airlines (e.g. Ryanair) fly under callsigns that differ from the flight number; if a number isn’t found, try the callsign shown on the radar.</p>
   </form>
 </div>
-<div class="panel" id="sports" hidden>
-  <div class="sheet" role="dialog" aria-label="Upcoming sport">
-    <div class="s-head"><h2>Upcoming sport</h2><button type="button" class="s-close" id="sp-close" aria-label="Close">×</button></div>
+<div class="panel sp-panel" id="sports" hidden>
+  <div class="sheet sp-face" role="region" aria-label="Upcoming sport">
+    <h2>Upcoming sport</h2>
     <div class="chips" id="sp-filter"></div>
-    <label class="check" for="sp-mine"><input type="checkbox" id="sp-mine"> My teams only (Man Utd, Ireland, Connacht, Galway)</label>
+    <label class="check" for="sp-mine"><input type="checkbox" id="sp-mine"> My teams only</label>
     <div class="sp-list" id="sp-list"></div>
     <p class="fine" id="sp-note"></p>
   </div>
@@ -1283,8 +1294,8 @@
     if (!panel.hidden) { if (e.key === 'Escape') closeSettings(); return; }
     if (!calEl.hidden) { if (e.key === 'Escape') closeCal(); return; }
     if (!keyPanel.hidden) { if (e.key === 'Escape') keyPanel.hidden = true; return; }
-    if (!sportsPanel.hidden) { if (e.key === 'Escape') sportsPanel.hidden = true; return; }
     if (e.key === 'p' || e.key === 'P') { e.preventDefault(); openSports(); return; }
+    if (!sportsPanel.hidden) { if (e.key === 'Escape') setSportMode(false); return; }
     if (!studio.hidden && studioMode() === 'none' && e.key === 'Escape') { closeStudio(); return; }
     if (!placesPanel.hidden) { if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') closePlaces(); return; }
     if (!detail.hidden) { if (e.key === 'Escape' || e.key === 'Enter') closeDetail(); return; }
@@ -1708,13 +1719,23 @@
     var wantsManual = allOn || spState.on.indexOf('gaa') >= 0 || spState.on.indexOf('racing') >= 0;
     if (wantsManual && !spSample) notes.push('GAA and horse racing come from your own list (sports-extra.json on the Pi); there is no free live feed for them yet.');
     if (spSample) notes.push('Sample fixtures: the online demo has no live sport.');
+    if (!spSample && spData) notes.push('Tap the plane to go back to the radar.');
     document.getElementById('sp-note').textContent = notes.join(' ');
   }
   function saveSp() { try { localStorage.setItem(SP_KEY, JSON.stringify(spState)); } catch (e) { /* ignore */ } }
-  function openSports() { sportsPanel.hidden = false; loadSports(); }
-  document.getElementById('sports-btn').addEventListener('click', openSports);
-  document.getElementById('sp-close').addEventListener('click', function () { sportsPanel.hidden = true; });
-  sportsPanel.addEventListener('click', function (e) { if (e.target === sportsPanel) sportsPanel.hidden = true; });
+  var sportsBtn = document.getElementById('sports-btn'), trophySvg = sportsBtn.innerHTML;
+  var planeSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
+  function setSportMode(on) {
+    sportsPanel.hidden = !on;
+    document.body.classList.toggle('sport-mode', on);
+    sportsBtn.innerHTML = on ? planeSvg : trophySvg;
+    sportsBtn.setAttribute('aria-label', on ? 'Back to the radar' : 'Upcoming sport');
+    sportsBtn.title = on ? 'Back to the radar (P)' : 'Upcoming sport (P)';
+    placeControls();
+    if (on) loadSports();
+  }
+  function openSports() { setSportMode(sportsPanel.hidden); }
+  sportsBtn.addEventListener('click', openSports);
   document.getElementById('sp-mine').addEventListener('change', function (e) { spState.mine = e.target.checked; saveSp(); renderSports(); });
 
   // ---------- screen position panel ----------
@@ -2168,7 +2189,8 @@
     CONTROLS.forEach(function (c) {
       var rc = canvas.getBoundingClientRect(), ox = rc.left + window.scrollX + rc.width / 2, oy = rc.top + window.scrollY + rc.height / 2;
       var el = document.getElementById(c[0]), r = rc.width / 2 * 0.94 * c[2], a = c[1] * D2R;
-      el.hidden = display.mode === 'weather' && c[0] !== 'gear' && c[0] !== 'sports-btn';
+      var sportOn = document.body.classList.contains('sport-mode');
+      el.hidden = c[0] !== 'sports-btn' && (sportOn || (display.mode === 'weather' && c[0] !== 'gear'));
       el.style.left = (ox + Math.sin(a) * r) + 'px';
       el.style.top = (oy - Math.cos(a) * r) + 'px';
     });
