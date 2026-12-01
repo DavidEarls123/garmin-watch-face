@@ -35,7 +35,7 @@
   .sp-teams { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
   .sp-face.editing .sp-list, .sp-face.editing .fine, .sp-face.editing #sp-filter { display: none; }
   .sp-hint { margin: 0; text-align: center; font-size: .8em; color: var(--muted); }
-  .sp-face .sp-pick { flex: 1; min-height: 0; overflow-y: auto; align-content: flex-start; justify-content: center; font-size: .85em; scrollbar-width: none; }
+  .sp-face .sp-pick { flex: 1; min-height: 0; overflow-y: auto; align-content: flex-start; justify-content: center; font-size: .85em; }
   .sp-face .sp-pick button { padding: 4px 9px; }
   .sp-face .sp-pick button[aria-pressed="true"] { border-color: #ffb547; color: #ffb547; }
   .sp-teams input { width: 40vmin; }
@@ -43,9 +43,17 @@
   .sp-face .sp-kb button { border-radius: 6px; padding: 5px 0; font-size: .85em; }
   .sp-face .sp-kb .k6 { grid-column: span 6; }
   .sp-face .sp-kb .k4 { grid-column: span 4; }
-  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 4vmin 8vmin;
-    -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 9vmin), transparent); scrollbar-width: none; }
+  .sp-face .sp-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 4px 2vmin 2vmin 4vmin;
+  }
+  /* a chunky scroll bar that is easy to see and drag with a finger */
+  .sp-wrap { flex: 1; min-height: 0; display: flex; gap: 6px; margin-bottom: 4vmin; }
+  .sp-face .sp-wrap .sp-list { flex: 1; margin: 0; scrollbar-width: none; }
   .sp-face .sp-list::-webkit-scrollbar { display: none; }
+  /* our own scroll bar: always visible, and wide enough to drag with a finger */
+  .sp-track { flex: none; width: 12px; border-radius: 6px; background: #10242f; position: relative; touch-action: none; cursor: pointer; }
+  .sp-thumb { position: absolute; left: 2px; right: 2px; top: 0; min-height: 28px; border-radius: 4px; background: #4d8aa3; }
+  .sp-track.dragging .sp-thumb, .sp-thumb:hover { background: #6fb3cf; }
+  .sp-face.editing .sp-wrap { display: none; }
   .sp-face .fine { text-align: center; padding: 0 4vmin; }
   .sp-list { display: grid; gap: 2px; }
   .sp-day { margin: 8px 0 2px; font: 600 .75em/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8aa0ab; }
@@ -281,7 +289,7 @@
       <div class="sp-kb" id="sp-kb"></div>
       <div class="sp-bar"><button type="button" id="sp-teams-cancel">Cancel</button><button type="button" class="primary" id="sp-teams-save">Save</button></div>
     </div>
-    <div class="sp-list" id="sp-list"></div>
+    <div class="sp-wrap"><div class="sp-list" id="sp-list"></div><div class="sp-track" id="sp-track"><div class="sp-thumb" id="sp-thumb"></div></div></div>
     <p class="fine" id="sp-note"></p>
   </div>
 </div>
@@ -1856,11 +1864,35 @@
     if (spSample) notes.push('Sample fixtures: the online demo has no live sport.');
     if (!spSample && spData) notes.push('Tap the plane to go back to the radar.');
     document.getElementById('sp-note').textContent = notes.join(' ');
+    requestAnimationFrame(syncScrollbar);
   }
   function saveSp() {
     try { localStorage.setItem(SP_KEY, JSON.stringify(spState)); } catch (e) { /* ignore */ }
     if (live) fetch('api/sport', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(spState) }).catch(function () { /* kept locally */ });
   }
+  // scroll bar for the fixtures list
+  var spList = document.getElementById('sp-list'), spTrack = document.getElementById('sp-track'), spThumb = document.getElementById('sp-thumb');
+  function syncScrollbar() {
+    var ch = spList.clientHeight, sh = spList.scrollHeight, th = spTrack.clientHeight;
+    spTrack.style.visibility = sh > ch + 2 ? 'visible' : 'hidden';
+    if (sh <= ch + 2) return;
+    var h = Math.max(28, th * ch / sh), top = (th - h) * spList.scrollTop / (sh - ch);
+    spThumb.style.height = h + 'px'; spThumb.style.top = top + 'px';
+  }
+  spList.addEventListener('scroll', syncScrollbar);
+  window.addEventListener('resize', syncScrollbar);
+  spTrack.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); spTrack.setPointerCapture(e.pointerId); spTrack.classList.add('dragging');
+    var r = spTrack.getBoundingClientRect(), th = r.height, h = spThumb.offsetHeight, t0 = spThumb.offsetTop;
+    var grab = e.target === spThumb ? e.clientY - r.top - t0 : h / 2;
+    function move(ev) {
+      var top = Math.min(th - h, Math.max(0, ev.clientY - r.top - grab));
+      spList.scrollTop = top / Math.max(1, th - h) * (spList.scrollHeight - spList.clientHeight);
+    }
+    move(e);
+    function up() { spTrack.classList.remove('dragging'); spTrack.removeEventListener('pointermove', move); spTrack.removeEventListener('pointerup', up); spTrack.removeEventListener('pointercancel', up); }
+    spTrack.addEventListener('pointermove', move); spTrack.addEventListener('pointerup', up); spTrack.addEventListener('pointercancel', up);
+  });
   var sportsBtn = document.getElementById('sports-btn'), trophySvg = sportsBtn.innerHTML;
   var planeSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>';
   function setSportMode(on) {
@@ -1897,7 +1929,7 @@
     teamsBox.hidden = !on; spFace.classList.toggle('editing', on);
     editBtn.hidden = on; spFace.querySelector('h2').textContent = on ? 'My teams' : 'Upcoming sport';
     document.getElementById('sp-kb').hidden = true;
-    if (on) { draftTeams = spState.teams.slice(); teamsIn.value = ''; renderPick(); }
+    if (on) { draftTeams = spState.teams.slice(); teamsIn.value = ''; renderPick(); } else requestAnimationFrame(syncScrollbar);
   }
   function addTyped() {
     var v = teamsIn.value.trim(); if (!v) return;
