@@ -11,7 +11,7 @@ A live radar of the aircraft around you, designed for a round desktop screen. It
 - A **Nearest / Overhead now** panel shows type, registration, distance and bearing
 - **Tap any plane** for its details: route, operator, type, registration, live altitude/speed/climb, and a photo of that exact aircraft (or a drawn outline of its type when there's no photo)
 - Emergency squawks (7500 / 7600 / 7700) flash red
-- **Move the map:** tap the four-arrow button (top right, or press `M`) and drag the map with a finger; it re-centres where you let go (shown as *MAP MOVED*). Tap the button again to stop, and pick a place (e.g. Home) to go back
+- **Move the map:** tap the four-arrow button (top right, or press `M`), then drag the map anywhere with a finger (zooming keeps your spot). Once moved, the button turns into a gold pin: tap it to jump back to the centre point. The centre point itself doesn't change
 - Touch buttons zoom in and out (5–80 nm), switch between saved **places**, and edit or add places (presets, typed coordinates, the device's location, or tap a spot on the map)
 - **Track a flight** by flight number or callsign (EI105 or EIN105): a progress card on the scope, plus a great-circle view showing distance flown, distance to go and ETA, even when the flight is far away
 - If no live feed is reachable, it falls back to **demo traffic** (labelled `DEMO`)

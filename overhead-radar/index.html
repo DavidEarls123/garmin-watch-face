@@ -152,6 +152,7 @@
          color: var(--ctl-fg, #a9c4d2); font: 600 clamp(14px, 3.6vmin, 20px)/1 ui-monospace, 'DejaVu Sans Mono', monospace; display: grid;
          place-items: center; cursor: pointer; padding: 0; opacity: .7; touch-action: manipulation; }
   .ctl:hover, .ctl:active { opacity: 1; border-color: var(--ctl-hi, #6aa7c4); }
+  .ctl.pinned { opacity: 1; border-color: #ffc83d; color: #ffc83d; }
   .ctl[aria-pressed="true"] { opacity: 1; border-color: var(--ctl-hi, #ffb547); color: var(--ctl-hi, #ffb547); border-width: 2px; }
   body.panning canvas { cursor: grab; touch-action: none; }
   .ctl svg { width: 52%; height: 52%; }
@@ -632,24 +633,25 @@
     }
     return gp;
   }
-  function mapLayer(W, cx, cy, k, range, u, sat) {
-    var key = [W, range, CFG.lat, CFG.lon, themeState.preset, JSON.stringify(themeState.l), L.map, L.roads, geoVersion].join('|');
+  function mapLayer(W, cx, cy, k, range, u, sat, v) {
+    var key = [W, range, CFG.lat, CFG.lon, v[0].toFixed(4), v[1].toFixed(4), themeState.preset, JSON.stringify(themeState.l), L.map, L.roads, geoVersion].join('|');
     if (mapCache.key !== key || !mapCache.canvas) {
       var c = mapCache.canvas || document.createElement('canvas');
       if (c.width !== W) { c.width = W; c.height = W; }
       var g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W);
       mapCache.gp = drawMapLayer(g, W, cx, cy, k, range, u, sat);
-      mapCache.canvas = c; mapCache.key = key;
+      mapCache.canvas = c; mapCache.key = key; mapCache.v = v.slice();
     }
     return mapCache;
   }
   function geoFor(range) {
     // the most detailed level that suits this zoom and covers the whole view
     var dLat = range / 60, dLon = range / 60 / Math.cos(CFG.lat * D2R);
+    var vc = pan && (pan.vx || pan.vy) ? fromXY(pan.vx, pan.vy) : [CFG.lat, CFG.lon], vlat = vc[0], vlon = vc[1];
     for (var i = 0; i < geoLods.length; i++) {
       var g = geoLods[i], r = g.region;
       if (g.maxRange != null && range > g.maxRange) continue;
-      if (r && !(CFG.lon - dLon >= r[0] && CFG.lat - dLat >= r[1] && CFG.lon + dLon <= r[2] && CFG.lat + dLat <= r[3])) continue;
+      if (r && !(vlon - dLon >= r[0] && vlat - dLat >= r[1] && vlon + dLon <= r[2] && vlat + dLat <= r[3])) continue;
       if (!g.land && g.build) g.build();
       return g;
     }
@@ -658,6 +660,7 @@
 
   function setCentre(lat, lon, name, persist) {
     CFG.lat = lat; CFG.lon = lon;
+    if (typeof resetPan === 'function' && pan) resetPan();
     if (name) CFG.name = String(name).toUpperCase();
     planes.clear();
     status.lastOk = 0;
@@ -1061,12 +1064,16 @@
 
     // satellite imagery under everything (Sentinel-2 cloudless)
     var sat = L.map === 'satellite';
-    var pdx = pan.dx * pan.scale, pdy = pan.dy * pan.scale;   // map being dragged (pan mode)
+    // pan: the view is moved pan.vx/pan.vy nm from the centre point; the map, rings and traffic move, the clock, card and rim don't
+    var pdx = -pan.vx * k, pdy = pan.vy * k;
     if (sat) drawSatellite(cx + pdx, cy + pdy, k, range, W);
 
-    // land, coast, lakes and roads (finer outlines when zoomed in), cached between frames
-    var ml = mapLayer(W, cx, cy, k, range, u, sat), gp = ml.gp;
-    ctx.drawImage(ml.canvas, pdx, pdy);
+    // land, coast, lakes and roads (finer outlines when zoomed in), cached between frames;
+    // while a finger is dragging, the last picture is slid along and redrawn when it lets go
+    var mv = pan.down && mapCache.v ? mapCache.v : [pan.vx, pan.vy];
+    var ml = mapLayer(W, cx - mv[0] * k, cy + mv[1] * k, k, range, u, sat, mv), gp = ml.gp;
+    ctx.drawImage(ml.canvas, (mv[0] - pan.vx) * k, (pan.vy - mv[1]) * k);
+    ctx.save(); ctx.translate(pdx, pdy);
 
     // sweep
     if (L.sweep && C.sweep && !reduceMotion && ctx.createConicGradient) {
@@ -1106,34 +1113,35 @@
     var hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
     if (L.clock === 'centre') {
       ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = C.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = fnt(u * 19, true); ctx.fillText(hh + ':' + mm, cx, cy); ctx.restore();
+      ctx.font = fnt(u * 19, true); ctx.fillText(hh + ':' + mm, cx - pdx, cy - pdy); ctx.restore();
     }
 
     if (sat) { ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = Math.max(2, u * 0.6); }
 
-    ctx.save(); ctx.translate(pdx, pdy);   // places and traffic move with the map while it is dragged
     // places (names are drawn later, only where they don't collide with aircraft labels)
     // ---- map names: towns, airfields and areas never overlap each other or the fixed text ----
     var mapBoxes = [];
     var hitsMap = function (b) { return mapBoxes.some(function (q) { return b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]; }); };
-    var inDisc = function (b) { return [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(function (c) { return Math.hypot(c[0] - cx, c[1] - cy) < R * 0.95; }); };
+    var scx = cx - pdx, scy = cy - pdy;   // the screen centre, in the moved map's coordinates
+    var inDisc = function (b) { return [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].every(function (c) { return Math.hypot(c[0] - scx, c[1] - scy) < R * 0.95; }); };
+    var fixedBox = function (b) { mapBoxes.push([b[0] - pdx, b[1] - pdy, b[2] - pdx, b[3] - pdy]); };
     // fixed text: clock and summary, the bottom card, range numbers, the map credit
-    if (L.clock === 'top') mapBoxes.push([cx - R * 0.33, cy - R * 0.62 - u * 5.5, cx + R * 0.33, cy - R * 0.47]);
-    else mapBoxes.push([cx - R * 0.3, cy - R * 0.66, cx + R * 0.3, cy - R * 0.53]);
-    if (L.clock === 'centre') mapBoxes.push([cx - u * 26, cy - u * 8, cx + u * 26, cy + u * 8]);
-    if (L.card === 'card') mapBoxes.push([cx - R * 0.43, cy + R * 0.63, cx + R * 0.43, cy + R * 0.88]);
-    else if (L.card === 'strip') mapBoxes.push([cx - R * 0.46, cy + R * 0.71, cx + R * 0.46, cy + R * 0.84]);
-    mapBoxes.push([cx - R * 0.3, cy + R * 0.89, cx + R * 0.15, cy + R * 0.95]);
+    if (L.clock === 'top') fixedBox([cx - R * 0.33, cy - R * 0.62 - u * 5.5, cx + R * 0.33, cy - R * 0.47]);
+    else fixedBox([cx - R * 0.3, cy - R * 0.66, cx + R * 0.3, cy - R * 0.53]);
+    if (L.clock === 'centre') fixedBox([cx - u * 26, cy - u * 8, cx + u * 26, cy + u * 8]);
+    if (L.card === 'card') fixedBox([cx - R * 0.43, cy + R * 0.63, cx + R * 0.43, cy + R * 0.88]);
+    else if (L.card === 'strip') fixedBox([cx - R * 0.46, cy + R * 0.71, cx + R * 0.46, cy + R * 0.84]);
+    fixedBox([cx - R * 0.3, cy + R * 0.89, cx + R * 0.15, cy + R * 0.95]);
     if (L.rings !== 'off') for (var rq = 1; rq < 4; rq++) {
       var rx = cx + R * rq / 4 * Math.cos(-0.35) + u * 0.6, ry = cy + R * rq / 4 * Math.sin(-0.35);
       mapBoxes.push([rx, ry - u * 1.2, rx + u * 3.6, ry + u * 1.2]);
     }
     mapBoxes.push([cx - u * 1.6, cy - u * 1.6, cx + u * 1.6, cy + u * 1.6]);   // centre cross
-    ctlRects.forEach(function (b) { mapBoxes.push([b[0] * dpr, b[1] * dpr, b[2] * dpr, b[3] * dpr]); });
+    ctlRects.forEach(function (b) { fixedBox([b[0] * dpr, b[1] * dpr, b[2] * dpr, b[3] * dpr]); });
 
     // home star
     var hxy = toXY(HOME_STAR.lat, HOME_STAR.lon);
-    if (Math.hypot(hxy[0], hxy[1]) < range * 0.97) {
+    if (Math.hypot(hxy[0] - pan.vx, hxy[1] - pan.vy) < range * 0.97) {
       var hsx = cx + hxy[0] * k, hsy = cy - hxy[1] * k, hr = u * 1.25;
       ctx.beginPath();
       for (var si5 = 0; si5 < 10; si5++) {
@@ -1149,8 +1157,8 @@
     var shownPlaces = [];
     PLACES.forEach(function (pl) {
       var xy = toXY(pl.lat, pl.lon);
-      var dd = Math.hypot(xy[0], xy[1]);
-      if (dd > range * 0.97 || dd < range * 0.02) return;
+      var dd = Math.hypot(xy[0] - pan.vx, xy[1] - pan.vy);
+      if (dd > range * 0.97 || Math.hypot(xy[0], xy[1]) < range * 0.02) return;
       if (pl.minRange && range > pl.minRange) return;
       var px = cx + xy[0] * k, py = cy - xy[1] * k;
       ctx.strokeStyle = ctx.fillStyle = pl.kind === 'apt' ? C.apt : C.place;
@@ -1175,7 +1183,7 @@
       ctx.textAlign = 'center'; ctx.fillStyle = C.faint; ctx.font = fnt(u * 1.7, false);
       AREAS.forEach(function (ar) {
         if (range < ar.from || range > ar.to) return;
-        var xy = toXY(ar.lat, ar.lon); if (Math.hypot(xy[0], xy[1]) > range * 0.9) return;
+        var xy = toXY(ar.lat, ar.lon); if (Math.hypot(xy[0] - pan.vx, xy[1] - pan.vy) > range * 0.9) return;
         var label = ar.id.split('').join(String.fromCharCode(8202)), ax = cx + xy[0] * k, ay = cy - xy[1] * k;
         var w = ctx.measureText(label).width, b = [ax - w / 2, ay - u, ax + w / 2, ay + u];
         if (!inDisc(b) || hitsMap(b)) return;
@@ -1202,7 +1210,7 @@
     planes.forEach(function (p) {
       var pos = posNow(p, now);
       var dist = Math.hypot(pos[0], pos[1]);
-      if (dist > range * 1.08) return;
+      if (Math.hypot(pos[0] - pan.vx, pos[1] - pan.vy) > range * 1.08) return;
       list.push({ p: p, x: pos[0], y: pos[1], d: dist });
     });
     list.sort(function (a, b) { return (a.p.alt || 0) - (b.p.alt || 0); });
@@ -1236,7 +1244,7 @@
         }
       }
       var px = cx + o.x * k, py = cy - o.y * k;
-      hitTargets.push({ hex: p.hex, x: px / dpr, y: py / dpr });
+      hitTargets.push({ hex: p.hex, x: (px + pdx) / dpr, y: (py + pdy) / dpr });
       if (track && isTracked(p)) {
         ctx.strokeStyle = C.track; ctx.lineWidth = Math.max(2, u * 0.45); ctx.setLineDash([u, u * 0.8]);
         ctx.beginPath(); ctx.arc(px, py, u * 4.6, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -1272,7 +1280,7 @@
           var bx = spots[si][0] > 0 ? px + u * 2.6 : px - u * 2.6 - tw;
           var by = spots[si][1] < 0 ? py - u * 3 : py + u * 1.2;
           var box = [bx, by, bx + tw, by + th];
-          var inside = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].every(function (c) { return Math.hypot(c[0] - cx, c[1] - cy) < R * 0.97; });
+          var inside = [[box[0], box[1]], [box[2], box[1]], [box[0], box[3]], [box[2], box[3]]].every(function (c) { return Math.hypot(c[0] - scx, c[1] - scy) < R * 0.97; });
           if (inside && !overlaps(box)) chosen = box;
         }
         var must = o === nearest || emerg;
@@ -1432,34 +1440,41 @@
   }
   var picking = false, hitTargets = [], selectedHex = null, nearestHex = null, trackCardRect = null, track = null, legendArc = null;
   // ---------- pan: with the pan button on, drag the map; it re-centres where you let go ----------
-  var pan = { on: false, dx: 0, dy: 0, scale: 1, down: null, moved: false };
-  var panBtn = document.getElementById('pan-btn');
-  function setPan(on) {
-    pan.on = on; panBtn.setAttribute('aria-pressed', String(on));
-    document.body.classList.toggle('panning', on);
+  // pan button: tap it, then drag the map anywhere. Once moved, the button becomes a pin; tap the pin to go back to the centre.
+  var pan = { on: false, vx: 0, vy: 0, down: null, moved: false };
+  var panBtn = document.getElementById('pan-btn'), panSvg = panBtn.innerHTML;
+  var pinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+  function isPanned() { return Math.abs(pan.vx) > 1e-6 || Math.abs(pan.vy) > 1e-6; }
+  function updatePanBtn() {
+    var pinned = isPanned();
+    panBtn.innerHTML = pinned ? pinSvg : panSvg;
+    panBtn.setAttribute('aria-pressed', String(pan.on && !pinned));
+    panBtn.setAttribute('aria-label', pinned ? 'Back to the centre' : 'Move the map');
+    panBtn.title = pinned ? 'Back to the centre (M)' : 'Move the map (M)';
+    panBtn.classList.toggle('pinned', pinned);
+    document.body.classList.toggle('panning', pan.on);
   }
-  panBtn.addEventListener('click', function () { setPan(!pan.on); });
+  function setPan(on) { pan.on = on; updatePanBtn(); }
+  function resetPan() { pan.vx = pan.vy = 0; pan.down = null; setPan(false); }
+  function panButton() { if (isPanned()) resetPan(); else setPan(!pan.on); }
+  panBtn.addEventListener('click', panButton);
   canvas.addEventListener('pointerdown', function (e) {
     if (!pan.on || picking || display.mode === 'weather') return;
     var rc = canvas.getBoundingClientRect();
-    pan.down = { x: e.clientX, y: e.clientY, w: rc.width }; pan.moved = false;
-    pan.scale = S * dpr / rc.width;
+    pan.down = { x: e.clientX, y: e.clientY, k: rc.width / 2 * 0.94 / CFG.ranges[CFG.rangeIdx], vx: pan.vx, vy: pan.vy }; pan.moved = false;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', function (e) {
-    if (!pan.down) return;
-    pan.dx = e.clientX - pan.down.x; pan.dy = e.clientY - pan.down.y;
-    if (Math.hypot(pan.dx, pan.dy) > 6) pan.moved = true;
+    var d = pan.down; if (!d) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (Math.hypot(dx, dy) > 6) pan.moved = true;
+    if (!pan.moved) return;
+    var lim = 120;   // nm: stay within reach of the traffic feed
+    pan.vx = Math.max(-lim, Math.min(lim, d.vx - dx / d.k)); pan.vy = Math.max(-lim, Math.min(lim, d.vy + dy / d.k));
   });
   function endPan() {
     if (!pan.down) return;
-    var d = pan.down; pan.down = null;
-    if (pan.moved) {
-      var kc = d.w / 2 * 0.94 / CFG.ranges[CFG.rangeIdx];
-      var ll = fromXY(-pan.dx / kc, pan.dy / kc);
-      setCentre(ll[0], ll[1], 'Map moved', false);
-    }
-    pan.dx = pan.dy = 0;
+    pan.down = null; updatePanBtn();
   }
   canvas.addEventListener('pointerup', endPan);
   canvas.addEventListener('pointercancel', endPan);
@@ -1481,7 +1496,7 @@
     }
     // convert the tap to lat/lon and reopen the settings with it filled in
     var rect = canvas.getBoundingClientRect(), R = rect.width / 2 * 0.94, k = R / CFG.ranges[CFG.rangeIdx];
-    var x = (e.clientX - rect.left - rect.width / 2) / k, y = -(e.clientY - rect.top - rect.height / 2) / k;
+    var x = (e.clientX - rect.left - rect.width / 2) / k + pan.vx, y = -(e.clientY - rect.top - rect.height / 2) / k + pan.vy;
     var ll = fromXY(x, y);
     picking = false;
     openSettings({ name: '', lat: ll[0], lon: ll[1] });
@@ -1491,7 +1506,7 @@
     if (!calEl.hidden) { if (e.key === 'Escape') closeCal(); return; }
     if (!keyPanel.hidden) { if (e.key === 'Escape') keyPanel.hidden = true; return; }
     if (e.key === 'p' || e.key === 'P') { e.preventDefault(); openSports(); return; }
-    if ((e.key === 'm' || e.key === 'M') && sportsPanel.hidden) { e.preventDefault(); setPan(!pan.on); return; }
+    if ((e.key === 'm' || e.key === 'M') && sportsPanel.hidden) { e.preventDefault(); panButton(); return; }
     if (!sportsPanel.hidden) { if (e.key === 'Escape') setSportMode(false); return; }
     if (!studio.hidden && studioMode() === 'none' && e.key === 'Escape') { closeStudio(); return; }
     if (!placesPanel.hidden) { if (e.key === 'Escape' || e.key === 'l' || e.key === 'L') closePlaces(); return; }
